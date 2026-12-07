@@ -26,8 +26,10 @@ import type {
   TreeNode,
 } from '../types/visualizer';
 import {
+  compileJavaProject,
   compileJavaSource,
   parseStandaloneCallExpr,
+  type AccessModifier,
   type ClassIR,
   type ExprIR,
   type MethodIR,
@@ -73,6 +75,9 @@ class StepLimitSignal {}
 class InputMissingSignal {
   constructor(public line: number, public message: string) {}
 }
+class AccessViolationSignal {
+  constructor(public line: number, public message: string, public file?: string) {}
+}
 class StackOverflowSignal {
   constructor(public methodName: string, public argsSummary: string) {}
 }
@@ -111,12 +116,37 @@ const POINTER_VAR_NAMES = new Set([
   'i', 'j', 'k', 'pivot', 'p', 'idx', 'index', 'start', 'end', 's', 'e', 'pos', 'cur',
 ]);
 
+export interface ProjectRunOptions extends RunOptions {
+  entryFilePath?: string;
+}
+
+export function executeJavaSource(source: string, options: RunOptions): CompileRunResult {
+  return executeJavaProgram(source, options);
+}
+
+export function executeJavaProject(
+  files: Array<{ path: string; code: string }>,
+  options: ProjectRunOptions
+): CompileRunResult {
+  const startTime = performance.now();
+  const program = compileJavaProject(files, options.entryFilePath);
+  return executeCompiledProgram(program, options, startTime);
+}
+
 export function executeJavaProgram(source: string, options: RunOptions): CompileRunResult {
   const startTime = performance.now();
+  const program: ProgramIR = compileJavaSource(source);
+  return executeCompiledProgram(program, options, startTime);
+}
+
+function executeCompiledProgram(
+  program: ProgramIR,
+  options: RunOptions,
+  startTime = performance.now()
+): CompileRunResult {
   const maxDepthLimit = Math.min(Math.max(options.maxDepth ?? 30, 5), 50);
   const maxSteps = options.mode === 'visual' ? (options.maxSteps ?? 1800) : 150000;
 
-  const program: ProgramIR = compileJavaSource(source);
   if (program.errors.length > 0) {
     return {
       success: false,
@@ -163,7 +193,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       if (res) {
         activeToStringIds.add(val.id);
         try {
-          const out = callUserMethod(res.cls, res.method, [], callLine, val);
+          const out = callUserMethod(res.cls, res.method, [], callLine, val, true);
           return toJavaString(out);
         } finally {
           activeToStringIds.delete(val.id);
@@ -189,29 +219,206 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     return addr;
   }
 
+  function getActiveCallerClass(): ClassIR | undefined {
+    const f = frames[frames.length - 1];
+    return f ? program.classes[f.className] : undefined;
+  }
+
+  function resolveClassForClass(
+    typeName: string,
+    callerCls?: ClassIR,
+    line = 1,
+    strictImportCheck = true
+  ): ClassIR | undefined {
+    const clean = typeName.replace(/<.*>$/, '').trim();
+    if (!clean) return undefined;
+
+    // 1. Direct key lookup (matches FQN e.g. `mathops.Calculator`, single-file `Main`, or `Outer.Inner`)
+    if (Object.prototype.hasOwnProperty.call(program.classes, clean)) {
+      const direct = program.classes[clean];
+      if (program.isProjectMode && callerCls) {
+        checkClassAccess(direct, callerCls, line);
+      }
+      return direct;
+    }
+
+    // 2. Qualified Outer.Inner relative to caller (e.g. `Mahishmathi.KingDom` imported or same package)
+    if (clean.includes('.')) {
+      const lastDot = clean.lastIndexOf('.');
+      const outerName = clean.slice(0, lastDot);
+      const innerSimple = clean.slice(lastDot + 1);
+      const outerCls = resolveClassForClass(outerName, callerCls, line, strictImportCheck);
+      if (outerCls && Object.prototype.hasOwnProperty.call(outerCls.innerClasses, innerSimple)) {
+        const innerCls = outerCls.innerClasses[innerSimple];
+        if (program.isProjectMode && callerCls) checkClassAccess(innerCls, callerCls, line);
+        return innerCls;
+      }
+    }
+
+    if (callerCls) {
+      if (callerCls.name === clean) return callerCls;
+      if (Object.prototype.hasOwnProperty.call(callerCls.innerClasses, clean)) {
+        return callerCls.innerClasses[clean];
+      }
+      // 3. Same package match
+      const callerPkg = callerCls.packageName ?? '';
+      for (const c of Object.values(program.classes)) {
+        if ((c.packageName ?? '') === callerPkg && c.name === clean && !c.fqn?.startsWith('__Anon_')) {
+          return c;
+        }
+      }
+      // 4. Explicit imports: `import pkg.ClassName;`
+      for (const imp of callerCls.imports ?? []) {
+        if (!imp.wildcard && (imp.path === clean || imp.path.endsWith(`.${clean}`))) {
+          const imported = program.classes[imp.path];
+          if (imported) {
+            if (program.isProjectMode) checkClassAccess(imported, callerCls, line);
+            return imported;
+          }
+        }
+      }
+      // 5. Wildcard imports: `import pkg.*;`
+      for (const imp of callerCls.imports ?? []) {
+        if (imp.wildcard) {
+          const candidateKey = `${imp.path}.${clean}`;
+          const imported = program.classes[candidateKey];
+          if (imported) {
+            if (program.isProjectMode) checkClassAccess(imported, callerCls, line);
+            return imported;
+          }
+        }
+      }
+      // 6. Enclosing outer classes (for inner classes referencing outer imports/package)
+      if (callerCls.fqn && callerCls.fqn.includes('.')) {
+        const parts = callerCls.fqn.split('.');
+        for (let i = parts.length - 1; i >= 1; i--) {
+          const parentKey = parts.slice(0, i).join('.');
+          const parentCls = program.classes[parentKey];
+          if (parentCls && parentCls !== callerCls && (parentCls.packageName ?? '') === callerPkg) {
+            if (Object.prototype.hasOwnProperty.call(parentCls.innerClasses, clean)) {
+              return parentCls.innerClasses[clean];
+            }
+          }
+        }
+      }
+    }
+
+    if (program.isProjectMode && strictImportCheck && callerCls) {
+      // Check if class exists in another package without an import
+      for (const c of Object.values(program.classes)) {
+        if (c.name === clean && !c.fqn?.startsWith('__Anon_') && c.name !== '__Entry') {
+          throw new AccessViolationSignal(
+            line,
+            `[${callerCls.sourceFile ?? 'Project'}:${line}] Symbol not found: "${clean}". Class exists in package "${c.packageName || 'default'}" — add \`import ${c.fqn ?? c.name};\` or use "${c.fqn ?? c.name}".`,
+            callerCls.sourceFile
+          );
+        }
+      }
+      return undefined;
+    }
+
+    return Object.values(program.classes).find((c) => c.name === clean);
+  }
+
+  function isSubClass(candidate: ClassIR, ancestor: ClassIR): boolean {
+    const ancKey = ancestor.fqn ?? ancestor.name;
+    const candKey = candidate.fqn ?? candidate.name;
+    if (ancKey === candKey) return true;
+    return getInheritanceChain(candKey).includes(ancKey);
+  }
+
+  function isSameOrEnclosingPair(a: ClassIR, b: ClassIR): boolean {
+    const ak = a.fqn ?? a.name;
+    const bk = b.fqn ?? b.name;
+    if (ak === bk) return true;
+    return ak.startsWith(`${bk}.`) || bk.startsWith(`${ak}.`);
+  }
+
+  function checkClassAccess(targetCls: ClassIR, callerCls: ClassIR, line: number) {
+    if (!program.isProjectMode) return;
+    if (isSameOrEnclosingPair(targetCls, callerCls)) return;
+    if ((targetCls.packageName ?? '') === (callerCls.packageName ?? '')) return;
+    if (targetCls.access !== 'public') {
+      throw new AccessViolationSignal(
+        line,
+        `[${callerCls.sourceFile ?? 'Project'}:${line}] Access Error: class "${targetCls.fqn ?? targetCls.name}" has ${targetCls.access} (package-private) visibility and cannot be accessed from package "${callerCls.packageName || 'default'}". Mark the class \`public\`!`,
+        callerCls.sourceFile
+      );
+    }
+  }
+
+  function checkMemberAccess(
+    declaringCls: ClassIR,
+    access: AccessModifier | undefined,
+    callerCls: ClassIR | undefined,
+    memberLabel: string,
+    line: number
+  ) {
+    if (!program.isProjectMode || !callerCls) return;
+    const effAccess: AccessModifier = access ?? 'default';
+    if (effAccess === 'public') return;
+    if (isSameOrEnclosingPair(declaringCls, callerCls)) return;
+
+    const samePackage = (declaringCls.packageName ?? '') === (callerCls.packageName ?? '');
+    if (effAccess === 'private') {
+      throw new AccessViolationSignal(
+        line,
+        `[${callerCls.sourceFile ?? 'Project'}:${line}] Access Error: "${memberLabel}" has private access in "${declaringCls.fqn ?? declaringCls.name}" and cannot be accessed from "${callerCls.fqn ?? callerCls.name}".`,
+        callerCls.sourceFile
+      );
+    }
+    if (effAccess === 'default') {
+      if (!samePackage) {
+        throw new AccessViolationSignal(
+          line,
+          `[${callerCls.sourceFile ?? 'Project'}:${line}] Access Error: "${memberLabel}" has package-private (default) access in "${declaringCls.fqn ?? declaringCls.name}" (package "${declaringCls.packageName || 'default'}") and cannot be accessed from package "${callerCls.packageName || 'default'}".`,
+          callerCls.sourceFile
+        );
+      }
+      return;
+    }
+    if (effAccess === 'protected') {
+      if (samePackage || isSubClass(callerCls, declaringCls)) return;
+      throw new AccessViolationSignal(
+        line,
+        `[${callerCls.sourceFile ?? 'Project'}:${line}] Access Error: "${memberLabel}" has protected access in "${declaringCls.fqn ?? declaringCls.name}" — accessible only in package "${declaringCls.packageName || 'default'}" or subclasses, not in "${callerCls.fqn ?? callerCls.name}".`,
+        callerCls.sourceFile
+      );
+    }
+  }
+
   function getInheritanceChain(className: string): string[] {
     const chain: string[] = [];
     const seen = new Set<string>();
-    let cur: string | undefined = className;
-    while (cur && !seen.has(cur)) {
-      seen.add(cur);
-      chain.push(cur);
-      cur = program.classes[cur]?.superClass;
+    const startCls =
+      program.classes[className] ?? resolveClassForClass(className, undefined, 1, false);
+    let curCls: ClassIR | undefined = startCls;
+    while (curCls) {
+      const key = curCls.fqn ?? curCls.name;
+      if (seen.has(key)) break;
+      seen.add(key);
+      chain.push(key);
+      if (!curCls.superClass) break;
+      curCls = resolveClassForClass(curCls.superClass, curCls, 1, false);
     }
     return chain;
   }
 
   function collectInterfaces(className: string, out = new Set<string>(), seen = new Set<string>()): Set<string> {
-    if (seen.has(className)) return out;
-    seen.add(className);
-    const cls = program.classes[className];
+    const cls = program.classes[className] ?? resolveClassForClass(className, undefined, 1, false);
     if (!cls) return out;
+    const key = cls.fqn ?? cls.name;
+    if (seen.has(key)) return out;
+    seen.add(key);
     for (const iface of cls.interfaces) {
-      out.add(iface);
-      collectInterfaces(iface, out, seen);
+      const ifaceCls = resolveClassForClass(iface, cls, 1, false);
+      const ifaceKey = ifaceCls ? (ifaceCls.fqn ?? ifaceCls.name) : iface;
+      out.add(ifaceKey);
+      if (ifaceCls) collectInterfaces(ifaceKey, out, seen);
     }
     if (cls.superClass) {
-      collectInterfaces(cls.superClass, out, seen);
+      const superCls = resolveClassForClass(cls.superClass, cls, 1, false);
+      if (superCls) collectInterfaces(superCls.fqn ?? superCls.name, out, seen);
     }
     return out;
   }
@@ -224,16 +431,18 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
     if (typeName === 'StringBuilder') return isJavaObjectKind<JavaStringBuilder>(val, 'sb');
     if (isJavaObjectKind<JavaObject>(val, 'object')) {
+      const targetCls = resolveClassForClass(typeName, getActiveCallerClass(), 1, false);
+      const targetKey = targetCls ? (targetCls.fqn ?? targetCls.name) : typeName;
       const chain = getInheritanceChain(val.className);
-      if (chain.includes(typeName)) return true;
-      return collectInterfaces(val.className).has(typeName);
+      if (chain.includes(targetKey)) return true;
+      return collectInterfaces(val.className).has(targetKey);
     }
     return false;
   }
 
-  const evalContextError = (line: number, message: string): CompileRunResult => ({
+  const evalContextError = (line: number, message: string, file?: string): CompileRunResult => ({
     success: false,
-    errors: [{ line, message }],
+    errors: [{ line, message, ...(file ? { file } : {}) }],
     steps: [],
     consoleOutput,
     totalCalls,
@@ -351,31 +560,36 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     const activeFrame = frames[frames.length - 1];
 
     // Build class hierarchy snapshot if multiple classes / OOP constructs exist
-    const userClasses = Object.values(program.classes).filter((c) => c.name !== '__Entry');
-    const hasOopRelations = userClasses.some(
+    const uniqueUserClasses = Array.from(new Set(Object.values(program.classes))).filter(
+      (c) => c.name !== '__Entry' && !c.name.startsWith('__Anon_')
+    );
+    const hasOopRelations = uniqueUserClasses.some(
       (c) =>
         Boolean(c.superClass) ||
         c.interfaces.length > 0 ||
         c.isAbstract ||
         c.isInterface ||
+        Boolean(c.packageName) ||
         c.constructors.length > 0 ||
         c.fields.some((f) => !f.isStatic)
     );
     if (hasOopRelations) {
-      for (const c of userClasses) {
+      for (const c of uniqueUserClasses) {
+        const key = c.fqn ?? c.name;
         const methodSigs = Object.values(c.methods)
           .flat()
           .filter((m) => m.name !== 'main')
           .map((m) => `${m.isOverride ? '@Override ' : ''}${m.name}(${m.params.map((p) => p.name).join(', ')})`);
         classHierarchy.push({
           name: c.name,
+          packageName: c.packageName,
           superClass: c.superClass,
           interfaces: c.interfaces,
           isAbstract: c.isAbstract,
           isInterface: c.isInterface,
           fields: c.fields.map((f) => `${f.type} ${f.name}`),
           methods: methodSigs,
-          activeExecution: activeFrame?.className === c.name,
+          activeExecution: activeFrame?.className === key || activeFrame?.className === c.name,
         });
       }
     }
@@ -769,17 +983,42 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     });
   }
 
-  function findStaticFieldInHierarchy(className: string, fieldName: string): { val: JavaVal; type: string } | undefined {
-    const chain = getInheritanceChain(className);
+  function findStaticFieldInHierarchy(
+    className: string,
+    fieldName: string,
+    checkAccessLine?: number
+  ): { val: JavaVal; type: string } | undefined {
+    const callerCls = getActiveCallerClass();
+    const resolved = resolveClassForClass(className, callerCls, checkAccessLine ?? 1, false);
+    const startKey = resolved ? (resolved.fqn ?? resolved.name) : className;
+    const chain = getInheritanceChain(startKey);
     for (const cName of chain) {
       if (staticFields[cName] && Object.prototype.hasOwnProperty.call(staticFields[cName], fieldName)) {
+        if (checkAccessLine !== undefined) {
+          const declCls = program.classes[cName];
+          const fDef = declCls?.fields.find((f) => f.isStatic && f.name === fieldName);
+          if (declCls && fDef) {
+            checkMemberAccess(declCls, fDef.access, callerCls, `${declCls.name}.${fieldName}`, checkAccessLine);
+          }
+        }
         return staticFields[cName][fieldName];
       }
     }
-    for (const iface of collectInterfaces(className)) {
+    for (const iface of collectInterfaces(startKey)) {
       if (staticFields[iface] && Object.prototype.hasOwnProperty.call(staticFields[iface], fieldName)) {
         return staticFields[iface][fieldName];
       }
+    }
+    return undefined;
+  }
+
+  function findInstanceFieldDecl(classKey: string, fieldName: string) {
+    const chain = getInheritanceChain(classKey);
+    for (const cName of chain) {
+      const declCls = program.classes[cName];
+      if (!declCls) continue;
+      const fDef = declCls.fields.find((f) => !f.isStatic && f.name === fieldName);
+      if (fDef) return { cls: declCls, field: fDef };
     }
     return undefined;
   }
@@ -985,10 +1224,12 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     clsName: string,
     obj: JavaObject,
     argVals: JavaVal[],
-    callLine: number
+    callLine: number,
+    callerForAccess?: ClassIR
   ) {
-    const cls = program.classes[clsName];
+    const cls = resolveClassForClass(clsName, callerForAccess ?? getActiveCallerClass(), callLine, false);
     if (!cls) return;
+    const canonicalClsKey = cls.fqn ?? cls.name;
     let ctor = cls.constructors[0];
     if (cls.constructors.length > 0) {
       let bestScore = -Infinity;
@@ -1006,18 +1247,25 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         cls.constructors[0];
     }
     if (!ctor) {
+      if (callerForAccess && program.isProjectMode) {
+        checkClassAccess(cls, callerForAccess, callLine);
+      }
       // No explicit constructor in child -> implicitly invoke parent no-arg constructor if present
       if (cls.superClass) {
-        runConstructor(cls.superClass, obj, [], callLine);
+        runConstructor(cls.superClass, obj, [], callLine, cls);
       }
       return;
+    }
+
+    if (callerForAccess) {
+      checkMemberAccess(cls, ctor.access, callerForAccess, `${cls.name}()`, callLine);
     }
 
     const parentFrame = frames[frames.length - 1];
     const ctorFrame: RuntimeFrame = {
       frameId: `f${nextFrameId++}`,
-      methodName: `${clsName}()`,
-      className: clsName,
+      methodName: `${cls.name}()`,
+      className: canonicalClsKey,
       thisObj: obj,
       args: {},
       scopes: [{ vars: {} }],
@@ -1033,7 +1281,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     recordStep(
       ctor.line,
       'executing',
-      `Line ${ctor.line}: Constructing ${obj.className}#${obj.id} via constructor ${clsName}(...).`
+      `Line ${ctor.line}: Constructing ${obj.className}#${obj.id} via constructor ${cls.name}(...).`
     );
 
     try {
@@ -1041,12 +1289,12 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       if (ctor.explicitCall) {
         const expArgs = ctor.explicitCall.args.map((a) => evalExpr(a, ctorFrame));
         if (ctor.explicitCall.kind === 'super' && cls.superClass) {
-          runConstructor(cls.superClass, obj, expArgs, ctor.explicitCall.line);
+          runConstructor(cls.superClass, obj, expArgs, ctor.explicitCall.line, cls);
         } else if (ctor.explicitCall.kind === 'this') {
-          runConstructor(clsName, obj, expArgs, ctor.explicitCall.line);
+          runConstructor(canonicalClsKey, obj, expArgs, ctor.explicitCall.line, cls);
         }
       } else if (cls.superClass) {
-        runConstructor(cls.superClass, obj, [], ctor.line);
+        runConstructor(cls.superClass, obj, [], ctor.line, cls);
       }
 
       for (const s of ctor.body) {
@@ -1167,11 +1415,21 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       };
     }
 
-    const cls = program.classes[cleanName];
+    const callerCls = program.classes[frame.className];
+    let cls: ClassIR | undefined;
+    if (outerObj) {
+      const outerCls = program.classes[outerObj.className];
+      const innerSimple = cleanName.includes('.') ? cleanName.split('.').pop()! : cleanName;
+      cls = outerCls?.innerClasses[innerSimple] ?? resolveClassForClass(cleanName, callerCls, frame.currentLine, true);
+      if (cls && callerCls && program.isProjectMode) checkClassAccess(cls, callerCls, frame.currentLine);
+    } else {
+      cls = resolveClassForClass(cleanName, callerCls, frame.currentLine, true);
+    }
     if (!cls) {
       return { __kind: 'object', className: cleanName, id: nextObjId++, fields: {} };
     }
-    const obj: JavaObject = { __kind: 'object', className: cleanName, id: nextObjId++, fields: {} };
+    const canonicalName = cls.fqn ?? cls.name;
+    const obj: JavaObject = { __kind: 'object', className: canonicalName, id: nextObjId++, fields: {} };
 
     // Link enclosing outer object when created via `outer.new Inner()` or from an enclosing instance method
     if (outerObj) {
@@ -1186,12 +1444,13 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
 
     // Fix anonymous class parent vs interface distinction once base class/interface table is populated
     if (anonBase) {
-      const baseCls = program.classes[anonBase];
+      const baseCls = resolveClassForClass(anonBase, callerCls, frame.currentLine, false);
+      const baseKey = baseCls ? (baseCls.fqn ?? baseCls.name) : anonBase;
       if (baseCls?.isInterface) {
         cls.superClass = undefined;
-        cls.interfaces = [anonBase];
+        cls.interfaces = [baseKey];
       } else {
-        cls.superClass = anonBase;
+        cls.superClass = baseKey;
         cls.interfaces = [];
       }
       // Capture enclosing local variables & args so anonymous classes can reference them
@@ -1204,7 +1463,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
 
     // Initialize non-static fields from top ancestor class down to concrete subclass (preserving shadowed parent values)
-    const chain = getInheritanceChain(cleanName).reverse();
+    const chain = getInheritanceChain(canonicalName).reverse();
     const superMap = new Map<string, JavaVal>();
     for (const cName of chain) {
       const ancestor = program.classes[cName];
@@ -1212,7 +1471,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       for (const f of ancestor.fields) {
         if (!f.isStatic) {
           const fVal = f.initializer ? evalExpr(f.initializer, frame) : defaultValueForType(f.type);
-          if (f.name in obj.fields && cName !== cleanName) {
+          if (f.name in obj.fields && cName !== canonicalName) {
             superMap.set(`${cName}.${f.name}`, fVal);
           } else if (f.name in obj.fields) {
             for (const prevCls of chain) {
@@ -1229,9 +1488,9 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     if (superMap.size > 0) shadowedSuperFields.set(obj, superMap);
 
     if (anonBase && cls.constructors.length === 0 && cls.superClass) {
-      runConstructor(cls.superClass, obj, argVals, frame.currentLine);
+      runConstructor(cls.superClass, obj, argVals, frame.currentLine, callerCls);
     } else {
-      runConstructor(cleanName, obj, argVals, frame.currentLine);
+      runConstructor(canonicalName, obj, argVals, frame.currentLine, callerCls);
     }
     return obj;
   }
@@ -1335,11 +1594,16 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     method: MethodIR,
     argVals: JavaVal[],
     callLine: number,
-    thisObj?: JavaObject
+    thisObj?: JavaObject,
+    skipAccessCheck = false
   ): JavaVal {
     const parentFrame = frames[frames.length - 1];
     const isMain = method.name === 'main';
     const nextDepth = frames.length;
+
+    if (!skipAccessCheck && !isMain && frames.length > 0) {
+      checkMemberAccess(cls, method.access, getActiveCallerClass(), `${cls.name}.${method.name}()`, callLine);
+    }
 
     if (nextDepth > maxDepthLimit) {
       const argsStr = argVals.map((v) => formatDisplayVal(v, 14)).join(', ');
@@ -1393,7 +1657,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     const frame: RuntimeFrame = {
       frameId: `f${nextFrameId++}`,
       methodName: method.name,
-      className: cls.name,
+      className: cls.fqn ?? cls.name,
       thisObj,
       args: {},
       scopes: [{ vars: {} }],
@@ -2110,16 +2374,17 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
 
     // Static method or Enum values() on a user class
-    if (program.classes[namespace]) {
-      const cls = program.classes[namespace];
-      if (cls.isEnum && methodName === 'values' && cls.enumConstants) {
+    const targetStaticCls = resolveClassForClass(namespace, getActiveCallerClass(), line, true);
+    if (targetStaticCls) {
+      const clsKey = targetStaticCls.fqn ?? targetStaticCls.name;
+      if (targetStaticCls.isEnum && methodName === 'values' && targetStaticCls.enumConstants) {
         return {
           __kind: 'array',
-          elementType: cls.name,
-          items: cls.enumConstants.map((cn) => staticFields[namespace][cn]?.val ?? null),
+          elementType: targetStaticCls.name,
+          items: targetStaticCls.enumConstants.map((cn) => staticFields[clsKey]?.[cn]?.val ?? null),
         } as JavaArray;
       }
-      const res = resolveUserMethod(namespace, methodName, argVals, false);
+      const res = resolveUserMethod(clsKey, methodName, argVals, false);
       if (res) {
         return callUserMethod(res.cls, res.method, argVals, line);
       }
@@ -2146,13 +2411,18 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     if (target.kind === 'fieldAccess') {
       const obj = evalExpr(target.target, frame);
       if (isJavaObjectKind<JavaObject>(obj, 'object')) {
+        const callerCls = program.classes[frame.className];
+        const fieldDecl = findInstanceFieldDecl(obj.className, target.field);
+        if (fieldDecl) {
+          checkMemberAccess(fieldDecl.cls, fieldDecl.field.access, callerCls, `${fieldDecl.cls.name}.${target.field}`, target.line);
+        }
         if (Object.prototype.hasOwnProperty.call(obj.fields, target.field)) {
           const cur = obj.fields[target.field] ?? 0;
           const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
           obj.fields[target.field] = next;
           return next;
         }
-        const staticCell = findStaticFieldInHierarchy(obj.className, target.field);
+        const staticCell = findStaticFieldInHierarchy(obj.className, target.field, target.line);
         if (staticCell) {
           const cur = staticCell.val;
           const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
@@ -2165,7 +2435,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       }
       const ns = getStaticNamespace(target.target);
       if (ns) {
-        const staticCell = findStaticFieldInHierarchy(ns, target.field);
+        const staticCell = findStaticFieldInHierarchy(ns, target.field, target.line);
         if (staticCell) {
           const cur = staticCell.val;
           const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
@@ -2367,7 +2637,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         if (ns === 'Long' && expr.field === 'MIN_VALUE') return -9007199254740991;
         if (ns === 'Math' && expr.field === 'PI') return Math.PI;
         if (ns) {
-          const foundStatic = findStaticFieldInHierarchy(ns, expr.field);
+          const foundStatic = findStaticFieldInHierarchy(ns, expr.field, expr.line);
           if (foundStatic) return foundStatic.val;
         }
         const tVal = evalExpr(expr.target, frame);
@@ -2375,17 +2645,24 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           return tVal.items.length;
         }
         if (isJavaObjectKind<JavaObject>(tVal, 'object')) {
+          const callerCls = program.classes[frame.className];
+          const fieldDecl = findInstanceFieldDecl(tVal.className, expr.field);
+          if (fieldDecl) {
+            checkMemberAccess(fieldDecl.cls, fieldDecl.field.access, callerCls, `${fieldDecl.cls.name}.${expr.field}`, expr.line);
+          }
           if (expr.target.kind === 'super') {
-            const parentClass = program.classes[frame.className]?.superClass;
+            const parentName = callerCls?.superClass;
+            const parentCls = parentName ? resolveClassForClass(parentName, callerCls, expr.line, false) : undefined;
+            const parentKey = parentCls ? (parentCls.fqn ?? parentCls.name) : parentName;
             const sMap = shadowedSuperFields.get(tVal);
-            if (parentClass && sMap?.has(`${parentClass}.${expr.field}`)) {
-              return sMap.get(`${parentClass}.${expr.field}`) ?? null;
+            if (parentKey && sMap?.has(`${parentKey}.${expr.field}`)) {
+              return sMap.get(`${parentKey}.${expr.field}`) ?? null;
             }
           }
           if (Object.prototype.hasOwnProperty.call(tVal.fields, expr.field)) {
             return tVal.fields[expr.field] ?? null;
           }
-          const staticInHier = findStaticFieldInHierarchy(tVal.className, expr.field);
+          const staticInHier = findStaticFieldInHierarchy(tVal.className, expr.field, expr.line);
           if (staticInHier) return staticInHier.val;
           return null;
         }
@@ -2459,9 +2736,12 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           return undefined;
         }
         if (expr.target.kind === 'super') {
-          const targetSuper = expr.target.qualifier ?? program.classes[frame.className]?.superClass;
-          if (targetSuper) {
-            const res = resolveUserMethod(targetSuper, expr.name, argVals, false);
+          const callerCls = program.classes[frame.className];
+          const rawSuper = expr.target.qualifier ?? callerCls?.superClass;
+          const resolvedSuper = rawSuper ? resolveClassForClass(rawSuper, callerCls, expr.line, false) : undefined;
+          const targetSuperKey = resolvedSuper ? (resolvedSuper.fqn ?? resolvedSuper.name) : rawSuper;
+          if (targetSuperKey) {
+            const res = resolveUserMethod(targetSuperKey, expr.name, argVals, false);
             if (res) {
               return callUserMethod(res.cls, res.method, argVals, expr.line, frame.thisObj);
             }
@@ -2469,7 +2749,23 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           return undefined;
         }
         const ns = getStaticNamespace(expr.target);
-        if (ns && (ns === 'System.out' || ns === 'Math' || ns === 'Integer' || ns === 'Long' || ns === 'Double' || ns === 'Boolean' || ns === 'String' || ns === 'Character' || ns === 'Arrays' || ns === 'Collections' || ns === 'List' || ns === 'Comparator' || program.classes[ns])) {
+        const rootVarExists = ns ? Boolean(findVarCell(frame, ns.split('.')[0])) : false;
+        if (
+          ns &&
+          (ns === 'System.out' ||
+            ns === 'Math' ||
+            ns === 'Integer' ||
+            ns === 'Long' ||
+            ns === 'Double' ||
+            ns === 'Boolean' ||
+            ns === 'String' ||
+            ns === 'Character' ||
+            ns === 'Arrays' ||
+            ns === 'Collections' ||
+            ns === 'List' ||
+            ns === 'Comparator' ||
+            (!rootVarExists && Boolean(resolveClassForClass(ns, getActiveCallerClass(), expr.line, true))))
+        ) {
           return evalStaticCall(ns, expr.name, argVals, expr.line);
         }
         const targetVal = evalExpr(expr.target, frame);
@@ -2824,18 +3120,27 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     depth: 0,
     hasCalledChildInBlock: false,
   };
+  const initializedClsMap = new WeakMap<ClassIR, Record<string, { val: JavaVal; type: string }>>();
   for (const [cName, cls] of Object.entries(program.classes)) {
-    staticFields[cName] = {};
+    const existingBucket = initializedClsMap.get(cls);
+    if (existingBucket) {
+      staticFields[cName] = existingBucket;
+      continue;
+    }
+    const bucket: Record<string, { val: JavaVal; type: string }> = {};
+    initializedClsMap.set(cls, bucket);
+    staticFields[cName] = bucket;
+    const canonicalName = cls.fqn ?? cls.name;
     if (cls.isEnum && cls.enumConstants) {
       cls.enumConstants.forEach((cn, ord) => {
-        staticFields[cName][cn] = {
+        bucket[cn] = {
           val: {
             __kind: 'object',
-            className: cName,
+            className: canonicalName,
             id: nextObjId++,
             fields: { name: cn, ordinal: ord },
           },
-          type: cName,
+          type: canonicalName,
         };
       });
     }
@@ -2849,7 +3154,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
             val = coerceByType(f.type, evalExpr(f.initializer, bootstrapFrame));
           }
         }
-        staticFields[cName][f.name] = { val, type: f.type };
+        bucket[f.name] = { val, type: f.type };
       }
     }
   }
@@ -2914,6 +3219,8 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           explanation: stackOverflowReason,
         });
       }
+    } else if (sig instanceof AccessViolationSignal) {
+      return evalContextError(sig.line, sig.message, sig.file);
     } else if (sig instanceof InputMissingSignal) {
       return evalContextError(sig.line, sig.message);
     } else if (sig instanceof ThrownExceptionSignal) {

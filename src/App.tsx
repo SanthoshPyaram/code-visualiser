@@ -10,6 +10,7 @@ import { RightVisualizerPanel } from './components/RightVisualizerPanel';
 import { BottomControlBar } from './components/BottomControlBar';
 import { ProblemLibraryPage } from './components/ProblemLibraryPage';
 import { OwnCodeCompilerPage } from './components/OwnCodeCompilerPage';
+import { PackagesLabPage } from './components/PackagesLabPage';
 import { RecursionChatbotPage } from './components/RecursionChatbotPage';
 import { PlacementStudio } from './components/placement/PlacementStudio';
 import {
@@ -17,10 +18,13 @@ import {
   pickLocalDirectory,
   saveDirHandleToIdb,
   saveJavaCodeToChosenFolder,
+  savePackageProjectToChosenFolder,
+  saveSinglePackageFileToChosenFolder,
   suggestJavaFileName,
   supportsDirectoryPicker,
   type DirHandle,
   type SaveCodeResult,
+  type SavePackageProjectResult,
 } from './utils/fileSystemVault';
 
 const INITIAL_PROBLEM =
@@ -79,6 +83,35 @@ export function App() {
       return saveJavaCodeToChosenFolder(activeDir, fname, targetCode);
     },
     [ownCodeDir]
+  );
+
+  const resolveOrPickOwnCodeDir = useCallback(async (): Promise<DirHandle | null> => {
+    if (ownCodeDir) return ownCodeDir;
+    if (supportsDirectoryPicker()) {
+      const picked = await pickLocalDirectory();
+      if (picked) {
+        setOwnCodeDir(picked);
+        await saveDirHandleToIdb('own-java-code-folder', picked);
+        return picked;
+      }
+    }
+    return null;
+  }, [ownCodeDir]);
+
+  const handleSaveSinglePackageFile = useCallback(
+    async (relativePath: string, fileCode: string): Promise<SaveCodeResult> => {
+      const activeDir = await resolveOrPickOwnCodeDir();
+      return saveSinglePackageFileToChosenFolder(activeDir, relativePath, fileCode);
+    },
+    [resolveOrPickOwnCodeDir]
+  );
+
+  const handleSavePackageProject = useCallback(
+    async (projectFiles: Array<{ path: string; code: string }>): Promise<SavePackageProjectResult> => {
+      const activeDir = await resolveOrPickOwnCodeDir();
+      return savePackageProjectToChosenFolder(activeDir, projectFiles);
+    },
+    [resolveOrPickOwnCodeDir]
   );
 
   const astPreview = useMemo(() => compileJavaSource(code), [code]);
@@ -358,6 +391,18 @@ export function App() {
               saveFolderName={ownCodeDir?.name}
               onChooseSaveFolder={handleChooseOwnCodeFolder}
               onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+            />
+          )}
+
+          {activePage === 'packages' && (
+            <PackagesLabPage
+              theme={theme}
+              maxDepth={maxDepth}
+              onBack={() => setActivePage('studio')}
+              saveFolderName={ownCodeDir?.name}
+              onChooseSaveFolder={handleChooseOwnCodeFolder}
+              onSaveSinglePackageFile={handleSaveSinglePackageFile}
+              onSavePackageProject={handleSavePackageProject}
             />
           )}
 

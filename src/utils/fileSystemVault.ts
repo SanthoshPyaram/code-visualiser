@@ -148,6 +148,111 @@ export async function saveJavaCodeToChosenFolder(
   return { ok: false, mode: 'cancelled', fileName };
 }
 
+function sanitizePackageRelativePath(rawPath: string): string {
+  const parts = rawPath
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((seg) => seg.trim().replace(/[<>:"|?*]+/g, '_'))
+    .filter((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+  if (parts.length === 0) return 'Main.java';
+  const last = parts[parts.length - 1];
+  parts[parts.length - 1] = last.endsWith('.java') ? last : `${last}.java`;
+  return parts.join('/');
+}
+
+export async function writeNestedTextToDirectory(
+  rootDir: DirHandle,
+  relativePath: string,
+  content: string
+): Promise<boolean> {
+  try {
+    const cleanRel = sanitizePackageRelativePath(relativePath);
+    const parts = cleanRel.split('/');
+    const fileName = parts.pop()!;
+    let curDir: DirHandle = rootDir;
+    for (const folder of parts) {
+      curDir = await curDir.getDirectoryHandle(folder, { create: true });
+    }
+    const fileHandle = await curDir.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(content);
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveSinglePackageFileToChosenFolder(
+  dir: DirHandle | null,
+  relativePath: string,
+  code: string
+): Promise<SaveCodeResult> {
+  const cleanRel = sanitizePackageRelativePath(relativePath);
+  if (dir) {
+    const permitted = await ensureDirWritePermission(dir);
+    if (permitted) {
+      const ok = await writeNestedTextToDirectory(dir, cleanRel, code);
+      if (ok) {
+        return { ok: true, mode: 'folder', fileName: cleanRel, folderName: dir.name };
+      }
+    }
+  }
+  if (!supportsDirectoryPicker()) {
+    const flatName = cleanRel.replace(/\//g, '__');
+    downloadTextFile(flatName, code);
+    return { ok: true, mode: 'download', fileName: flatName };
+  }
+  return { ok: false, mode: 'cancelled', fileName: cleanRel };
+}
+
+export interface SavePackageProjectResult {
+  ok: boolean;
+  mode: 'folder' | 'download' | 'cancelled';
+  savedCount: number;
+  folderName?: string;
+  savedPaths: string[];
+}
+
+export async function savePackageProjectToChosenFolder(
+  dir: DirHandle | null,
+  files: Array<{ path: string; code: string }>
+): Promise<SavePackageProjectResult> {
+  if (files.length === 0) {
+    return { ok: false, mode: 'cancelled', savedCount: 0, savedPaths: [] };
+  }
+  if (dir) {
+    const permitted = await ensureDirWritePermission(dir);
+    if (permitted) {
+      const savedPaths: string[] = [];
+      for (const f of files) {
+        const cleanRel = sanitizePackageRelativePath(f.path);
+        const ok = await writeNestedTextToDirectory(dir, cleanRel, f.code);
+        if (ok) savedPaths.push(cleanRel);
+      }
+      if (savedPaths.length === files.length) {
+        return {
+          ok: true,
+          mode: 'folder',
+          savedCount: savedPaths.length,
+          folderName: dir.name,
+          savedPaths,
+        };
+      }
+    }
+  }
+  if (!supportsDirectoryPicker()) {
+    const savedPaths: string[] = [];
+    for (const f of files) {
+      const cleanRel = sanitizePackageRelativePath(f.path);
+      downloadTextFile(cleanRel.replace(/\//g, '__'), f.code);
+      savedPaths.push(cleanRel);
+    }
+    return { ok: true, mode: 'download', savedCount: savedPaths.length, savedPaths };
+  }
+  return { ok: false, mode: 'cancelled', savedCount: 0, savedPaths: [] };
+}
+
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

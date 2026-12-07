@@ -148,6 +148,7 @@ export interface HeapObjectSnapshot {
 
 export interface ClassHierarchySnapshot {
   name: string;
+  packageName?: string;
   superClass?: string;
   interfaces: string[];
   isAbstract: boolean;
@@ -201,6 +202,7 @@ export interface ExecutionStep {
 export interface CompileError {
   line: number;
   column?: number;
+  file?: string;
   message: string;
 }
 

@@ -5,6 +5,7 @@ import {
   CalendarCheck2,
   Code2,
   Cpu,
+  Package,
   Play,
   ShieldAlert,
   Sparkles,
@@ -15,7 +16,7 @@ import type { ExecutionMode, StandaloneSignature } from '../types/visualizer';
 import type { ThemeMode } from './CodeEditorPanel';
 
 export type WorkspaceKind = 'visualizer' | 'placement';
-export type ActivePage = 'studio' | 'own-code' | 'library' | 'chatbot';
+export type ActivePage = 'studio' | 'own-code' | 'packages' | 'library' | 'chatbot';
 
 interface TopBarProps {
   workspace: WorkspaceKind;
@@ -185,6 +186,22 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <Terminal className="w-3.5 h-3.5 text-sky-500" />
                 Own Code
+              </button>
+
+              <button
+                onClick={() => onPageChange('packages')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activePage === 'packages'
+                    ? isLight
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'bg-slate-800 text-indigo-300 shadow-xs'
+                    : isLight
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Package className="w-3.5 h-3.5 text-indigo-500" />
+                Packages IDE
               </button>
 
               <button

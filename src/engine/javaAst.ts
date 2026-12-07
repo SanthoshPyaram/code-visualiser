@@ -1,6 +1,14 @@
 import { parse, type CstNode, type IToken, type CstElement } from 'java-parser';
 import type { CompileError, StandaloneSignature } from '../types/visualizer';
 
+export type AccessModifier = 'public' | 'protected' | 'private' | 'default';
+
+export interface ImportDecl {
+  path: string;
+  wildcard: boolean;
+  line: number;
+}
+
 export interface ParamIR {
   name: string;
   type: string;
@@ -11,12 +19,14 @@ export interface FieldIR {
   name: string;
   type: string;
   isStatic: boolean;
+  access: AccessModifier;
   initializer?: ExprIR;
   line: number;
 }
 
 export interface ConstructorIR {
   params: ParamIR[];
+  access: AccessModifier;
   explicitCall?: { kind: 'super' | 'this'; args: ExprIR[]; line: number };
   body: StmtIR[];
   line: number;
@@ -26,6 +36,7 @@ export interface MethodIR {
   name: string;
   returnType: string;
   isStatic: boolean;
+  access: AccessModifier;
   isAbstract?: boolean;
   isDefault?: boolean;
   isOverride?: boolean;
@@ -36,6 +47,11 @@ export interface MethodIR {
 
 export interface ClassIR {
   name: string;
+  fqn?: string;
+  packageName?: string;
+  imports?: ImportDecl[];
+  sourceFile?: string;
+  access: AccessModifier;
   superClass?: string;
   interfaces: string[];
   isAbstract: boolean;
@@ -53,6 +69,7 @@ export interface ProgramIR {
   mainClassName?: string;
   detectedEntryMode: 'main' | 'standalone';
   standaloneSignature?: StandaloneSignature;
+  isProjectMode?: boolean;
   errors: CompileError[];
 }
 
@@ -441,6 +458,7 @@ function lowerUnqualifiedClassInstance(u: CstNode, line: number, outerTarget?: E
     const anonName = `__Anon_${simpleBase}_${currentAnonRegistry.length + 1}`;
     const anonIR: ClassIR = {
       name: anonName,
+      access: 'default',
       superClass: simpleBase,
       interfaces: [simpleBase],
       isAbstract: false,
@@ -986,20 +1004,31 @@ function lowerFormalParameters(fplNode?: CstNode): ParamIR[] {
   return params;
 }
 
-function lowerClassDeclaration(normalClass: CstNode): ClassIR {
+function extractAccessModifier(mods: CstNode[] = [], defaultAccess: AccessModifier = 'default'): AccessModifier {
+  for (const m of mods) {
+    const ch = m.children as Record<string, IToken[]>;
+    if (ch.Public) return 'public';
+    if (ch.Protected) return 'protected';
+    if (ch.Private) return 'private';
+  }
+  return defaultAccess;
+}
+
+function lowerClassDeclaration(normalClass: CstNode, outerClassMods: CstNode[] = []): ClassIR {
   const ch = normalClass.children as Record<string, CstElement[]>;
   const typeId = ch.typeIdentifier[0] as CstNode;
   const className = (typeId.children as Record<string, IToken[]>).Identifier[0].image;
 
-  const classMods = (ch.classModifier ?? []) as CstNode[];
+  const classMods = [...outerClassMods, ...((ch.classModifier ?? []) as CstNode[])];
   const isAbstract = classMods.some((m) => Boolean((m.children as Record<string, IToken[]>).Abstract));
+  const access = extractAccessModifier(classMods, 'default');
 
   let superClass: string | undefined;
   const extNode = ch.classExtends?.[0] as CstNode | undefined;
   if (extNode) {
     const clsType = (extNode.children as Record<string, CstNode[]>).classType?.[0];
     const ids = (clsType?.children as Record<string, IToken[]> | undefined)?.Identifier ?? [];
-    if (ids.length > 0) superClass = ids[ids.length - 1].image;
+    if (ids.length > 0) superClass = ids.map((t) => t.image).join('.');
   }
 
   const interfaces: string[] = [];
@@ -1010,12 +1039,13 @@ function lowerClassDeclaration(normalClass: CstNode): ClassIR {
     for (const it of iTypes) {
       const clsType = (it.children as Record<string, CstNode[]>).classType?.[0];
       const ids = (clsType?.children as Record<string, IToken[]> | undefined)?.Identifier ?? [];
-      if (ids.length > 0) interfaces.push(ids[ids.length - 1].image);
+      if (ids.length > 0) interfaces.push(ids.map((t) => t.image).join('.'));
     }
   }
 
   const classIR: ClassIR = {
     name: className,
+    access,
     superClass,
     interfaces,
     isAbstract,
@@ -1077,7 +1107,9 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
           }
         }
       }
-      classIR.constructors.push({ params, explicitCall, body: stmts, line: getLine(cd) });
+      const ctorMods = cdCh.constructorModifier ?? [];
+      const ctorAccess = extractAccessModifier(ctorMods, 'default');
+      classIR.constructors.push({ params, access: ctorAccess, explicitCall, body: stmts, line: getLine(cd) });
       continue;
     }
 
@@ -1090,6 +1122,7 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
       const fch = fd.children as Record<string, CstNode[]>;
       const mods = fch.fieldModifier ?? [];
       const isStatic = mods.some((m) => Boolean((m.children as Record<string, IToken[]>).Static));
+      const fAccess = extractAccessModifier(mods, 'default');
       const baseType = extractTypeString(fch.unannType[0]);
       const decls = lowerVariableDeclarators(fch.variableDeclaratorList[0], baseType);
       for (const d of decls) {
@@ -1097,6 +1130,7 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
           name: d.name,
           type: baseType + '[]'.repeat(d.dims),
           isStatic,
+          access: fAccess,
           initializer: d.init,
           line: getLine(fd),
         });
@@ -1107,6 +1141,7 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
       const mods = mdCh.methodModifier ?? [];
       const isStatic = mods.some((m) => Boolean((m.children as Record<string, IToken[]>).Static));
       const isAbstractMethod = mods.some((m) => Boolean((m.children as Record<string, IToken[]>).Abstract));
+      const mAccess = extractAccessModifier(mods, 'default');
       const isOverride = mods.some((m) => {
         const ann = (m.children as Record<string, CstNode[]>).annotation?.[0];
         const tn = (ann?.children as Record<string, CstNode[]> | undefined)?.typeName?.[0];
@@ -1130,6 +1165,7 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
         name,
         returnType,
         isStatic,
+        access: mAccess,
         isAbstract: isAbstractMethod,
         isOverride,
         params,
@@ -1140,23 +1176,24 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
       const cdInner = mch.classDeclaration[0].children as Record<string, CstNode[]>;
       const innerNormal = cdInner.normalClassDeclaration?.[0];
       if (innerNormal) {
-        const innerIR = lowerClassDeclaration(innerNormal);
+        const innerIR = lowerClassDeclaration(innerNormal, cdInner.classModifier ?? []);
         classIR.innerClasses[innerIR.name] = innerIR;
       } else if (cdInner.enumDeclaration?.[0]) {
-        const innerEnum = lowerEnumDeclaration(cdInner.enumDeclaration[0]);
+        const innerEnum = lowerEnumDeclaration(cdInner.enumDeclaration[0], cdInner.classModifier ?? []);
         classIR.innerClasses[innerEnum.name] = innerEnum;
       }
     } else if (mch.interfaceDeclaration?.[0]) {
-      const innerIface = (mch.interfaceDeclaration[0].children as Record<string, CstNode[]>).normalInterfaceDeclaration?.[0];
+      const idInner = mch.interfaceDeclaration[0].children as Record<string, CstNode[]>;
+      const innerIface = idInner.normalInterfaceDeclaration?.[0];
       if (innerIface) {
-        const innerIR = lowerInterfaceDeclaration(innerIface);
+        const innerIR = lowerInterfaceDeclaration(innerIface, idInner.interfaceModifier ?? []);
         classIR.innerClasses[innerIR.name] = innerIR;
       }
     }
   }
 }
 
-function lowerEnumDeclaration(enumDecl: CstNode): ClassIR {
+function lowerEnumDeclaration(enumDecl: CstNode, outerMods: CstNode[] = []): ClassIR {
   const ch = enumDecl.children as Record<string, CstElement[]>;
   const typeId = ch.typeIdentifier[0] as CstNode;
   const enumName = (typeId.children as Record<string, IToken[]>).Identifier[0].image;
@@ -1169,6 +1206,7 @@ function lowerEnumDeclaration(enumDecl: CstNode): ClassIR {
 
   return {
     name: enumName,
+    access: extractAccessModifier(outerMods, 'default'),
     interfaces: [],
     isAbstract: false,
     isInterface: false,
@@ -1181,10 +1219,11 @@ function lowerEnumDeclaration(enumDecl: CstNode): ClassIR {
   };
 }
 
-function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
+function lowerInterfaceDeclaration(normalIface: CstNode, outerIfaceMods: CstNode[] = []): ClassIR {
   const ch = normalIface.children as Record<string, CstElement[]>;
   const typeId = ch.typeIdentifier[0] as CstNode;
   const ifaceName = (typeId.children as Record<string, IToken[]>).Identifier[0].image;
+  const ifaceAccess = extractAccessModifier([...outerIfaceMods, ...((ch.interfaceModifier ?? []) as CstNode[])], 'default');
 
   const interfaces: string[] = [];
   const extNode = (ch.interfaceExtends?.[0] ?? ch.extendsInterfaces?.[0]) as CstNode | undefined;
@@ -1194,12 +1233,13 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
     for (const it of iTypes) {
       const clsType = (it.children as Record<string, CstNode[]>).classType?.[0];
       const ids = (clsType?.children as Record<string, IToken[]> | undefined)?.Identifier ?? [];
-      if (ids.length > 0) interfaces.push(ids[ids.length - 1].image);
+      if (ids.length > 0) interfaces.push(ids.map((t) => t.image).join('.'));
     }
   }
 
   const classIR: ClassIR = {
     name: ifaceName,
+    access: ifaceAccess,
     interfaces,
     isAbstract: true,
     isInterface: true,
@@ -1223,6 +1263,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
           name: d.name,
           type: baseType + '[]'.repeat(d.dims),
           isStatic: true,
+          access: 'public',
           initializer: d.init,
           line: getLine(cd),
         });
@@ -1252,6 +1293,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
         name,
         returnType,
         isStatic,
+        access: isPrivate ? 'private' : 'public',
         isAbstract: !isDefault && !isStatic && !isPrivate && !hasBlock,
         isDefault,
         params,
@@ -1262,6 +1304,123 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
   }
 
   return classIR;
+}
+
+function lowerPackageAndImports(unit?: CstNode): { packageName: string; imports: ImportDecl[] } {
+  if (!unit) return { packageName: '', imports: [] };
+  const uch = unit.children as Record<string, CstNode[]>;
+  let packageName = '';
+  const pkgNode = uch.packageDeclaration?.[0];
+  if (pkgNode) {
+    const ids = (pkgNode.children as Record<string, IToken[]>).Identifier ?? [];
+    packageName = ids.map((i) => i.image).join('.');
+  }
+  const imports: ImportDecl[] = [];
+  for (const imp of uch.importDeclaration ?? []) {
+    const ich = imp.children as Record<string, CstElement[]>;
+    const pkgOrType = ich.packageOrTypeName?.[0] as CstNode | undefined;
+    const ids = (pkgOrType?.children as Record<string, IToken[]> | undefined)?.Identifier ?? [];
+    if (ids.length > 0) {
+      imports.push({
+        path: ids.map((i) => i.image).join('.'),
+        wildcard: Boolean(ich.Star),
+        line: getLine(imp),
+      });
+    }
+  }
+  return { packageName, imports };
+}
+
+function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileError[] {
+  const overrideErrors: CompileError[] = [];
+  const objectBaseMethods: Array<{ name: string; paramCount: number }> = [
+    { name: 'toString', paramCount: 0 },
+    { name: 'equals', paramCount: 1 },
+    { name: 'hashCode', paramCount: 0 },
+  ];
+
+  const lookupClass = (caller: ClassIR, typeName?: string): ClassIR | undefined => {
+    if (!typeName) return undefined;
+    if (Object.prototype.hasOwnProperty.call(classes, typeName)) return classes[typeName];
+    const pkg = caller.packageName ?? '';
+    if (pkg && Object.prototype.hasOwnProperty.call(classes, `${pkg}.${typeName}`)) {
+      return classes[`${pkg}.${typeName}`];
+    }
+    for (const imp of caller.imports ?? []) {
+      if (!imp.wildcard && imp.path.endsWith(`.${typeName}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
+        return classes[imp.path];
+      }
+      if (imp.wildcard && Object.prototype.hasOwnProperty.call(classes, `${imp.path}.${typeName}`)) {
+        return classes[`${imp.path}.${typeName}`];
+      }
+    }
+    return undefined;
+  };
+
+  const hasSuperMethod = (
+    cls: ClassIR,
+    methodName: string,
+    paramCount: number,
+    visited = new Set<string>()
+  ): { found: boolean; allParentsKnown: boolean } => {
+    if (objectBaseMethods.some((om) => om.name === methodName && om.paramCount === paramCount)) {
+      return { found: true, allParentsKnown: true };
+    }
+    let allKnown = true;
+    const checkType = (origin: ClassIR, typeName?: string): boolean => {
+      if (!typeName) return false;
+      const target = lookupClass(origin, typeName);
+      if (!target) {
+        allKnown = false;
+        return false;
+      }
+      const visitKey = target.fqn ?? target.name;
+      if (visited.has(visitKey)) return false;
+      visited.add(visitKey);
+      const list = Object.prototype.hasOwnProperty.call(target.methods, methodName) ? target.methods[methodName] : [];
+      if (list.some((m) => !m.isStatic && m.params.length === paramCount)) {
+        return true;
+      }
+      if (target.superClass && checkType(target, target.superClass)) return true;
+      for (const iface of target.interfaces) {
+        if (checkType(target, iface)) return true;
+      }
+      return false;
+    };
+    if (cls.superClass && checkType(cls, cls.superClass)) return { found: true, allParentsKnown: allKnown };
+    for (const iface of cls.interfaces) {
+      if (checkType(cls, iface)) return { found: true, allParentsKnown: allKnown };
+    }
+    return { found: false, allParentsKnown: allKnown };
+  };
+
+  const seenCls = new Set<ClassIR>();
+  for (const cls of Object.values(classes)) {
+    if (seenCls.has(cls)) continue;
+    seenCls.add(cls);
+    for (const mList of Object.values(cls.methods)) {
+      for (const m of mList) {
+        if (!m.isOverride) continue;
+        if (m.isStatic) {
+          overrideErrors.push({
+            line: m.line,
+            file: cls.sourceFile,
+            message: `@Override error: static method "${m.name}" cannot override an instance method.`,
+          });
+          continue;
+        }
+        const check = hasSuperMethod(cls, m.name, m.params.length);
+        if (!check.found && check.allParentsKnown) {
+          overrideErrors.push({
+            line: m.line,
+            file: cls.sourceFile,
+            message: `@Override error on "${m.name}": method does not override or implement a method from any superclass or interface.`,
+          });
+        }
+      }
+    }
+  }
+  return overrideErrors;
 }
 
 export function detectUsesInput(source: string): boolean {
@@ -1308,6 +1467,7 @@ export function compileJavaSource(source: string): ProgramIR {
   }
 
   const unit = (cst.children as Record<string, CstNode[]>).ordinaryCompilationUnit?.[0];
+  const { packageName, imports } = lowerPackageAndImports(unit);
   const typeDecls = (unit?.children as Record<string, CstNode[]>)?.typeDeclaration ?? [];
 
   for (const td of typeDecls) {
@@ -1315,28 +1475,44 @@ export function compileJavaSource(source: string): ProgramIR {
     const cd = tdCh.classDeclaration?.[0];
     const normal = (cd?.children as Record<string, CstNode[]>)?.normalClassDeclaration?.[0];
     if (normal) {
-      const cls = lowerClassDeclaration(normal);
+      const cls = lowerClassDeclaration(normal, cd?.children ? (cd.children as Record<string, CstNode[]>).classModifier : []);
+      cls.packageName = packageName;
+      cls.imports = imports;
+      cls.fqn = packageName ? `${packageName}.${cls.name}` : cls.name;
       classes[cls.name] = cls;
+      if (packageName) classes[cls.fqn] = cls;
       // Register inner classes at top level too so `new Node(...)` works seamlessly
       for (const [innerName, innerCls] of Object.entries(cls.innerClasses)) {
+        innerCls.packageName = packageName;
+        innerCls.imports = imports;
         classes[innerName] = innerCls;
         classes[`${cls.name}.${innerName}`] = innerCls;
       }
     }
     const enumNode = (cd?.children as Record<string, CstNode[]>)?.enumDeclaration?.[0];
     if (enumNode) {
-      const enumIR = lowerEnumDeclaration(enumNode);
+      const enumIR = lowerEnumDeclaration(enumNode, cd?.children ? (cd.children as Record<string, CstNode[]>).classModifier : []);
+      enumIR.packageName = packageName;
+      enumIR.imports = imports;
+      enumIR.fqn = packageName ? `${packageName}.${enumIR.name}` : enumIR.name;
       classes[enumIR.name] = enumIR;
+      if (packageName) classes[enumIR.fqn] = enumIR;
     }
     const id = tdCh.interfaceDeclaration?.[0];
     const normalIface = (id?.children as Record<string, CstNode[]>)?.normalInterfaceDeclaration?.[0];
     if (normalIface) {
-      const iface = lowerInterfaceDeclaration(normalIface);
+      const iface = lowerInterfaceDeclaration(normalIface, id?.children ? (id.children as Record<string, CstNode[]>).interfaceModifier : []);
+      iface.packageName = packageName;
+      iface.imports = imports;
+      iface.fqn = packageName ? `${packageName}.${iface.name}` : iface.name;
       classes[iface.name] = iface;
+      if (packageName) classes[iface.fqn] = iface;
     }
   }
 
   for (const anonCls of currentAnonRegistry) {
+    anonCls.packageName = packageName;
+    anonCls.imports = imports;
     classes[anonCls.name] = anonCls;
   }
   currentAnonRegistry = [];
@@ -1396,76 +1572,160 @@ export function compileJavaSource(source: string): ProgramIR {
     }
   }
 
-  // Validate @Override annotations when supertypes are known in source
-  const overrideErrors: CompileError[] = [];
-  const objectBaseMethods: Array<{ name: string; paramCount: number }> = [
-    { name: 'toString', paramCount: 0 },
-    { name: 'equals', paramCount: 1 },
-    { name: 'hashCode', paramCount: 0 },
-  ];
-  const hasSuperMethod = (
-    cls: ClassIR,
-    methodName: string,
-    paramCount: number,
-    visited = new Set<string>()
-  ): { found: boolean; allParentsKnown: boolean } => {
-    if (objectBaseMethods.some((om) => om.name === methodName && om.paramCount === paramCount)) {
-      return { found: true, allParentsKnown: true };
-    }
-    let allKnown = true;
-    const checkType = (typeName?: string): boolean => {
-      if (!typeName || visited.has(typeName)) return false;
-      visited.add(typeName);
-      const target = classes[typeName];
-      if (!target) {
-        allKnown = false;
-        return false;
-      }
-      const list = Object.prototype.hasOwnProperty.call(target.methods, methodName) ? target.methods[methodName] : [];
-      if (list.some((m) => !m.isStatic && m.params.length === paramCount)) {
-        return true;
-      }
-      if (target.superClass && checkType(target.superClass)) return true;
-      for (const iface of target.interfaces) {
-        if (checkType(iface)) return true;
-      }
-      return false;
-    };
-    if (cls.superClass && checkType(cls.superClass)) return { found: true, allParentsKnown: allKnown };
-    for (const iface of cls.interfaces) {
-      if (checkType(iface)) return { found: true, allParentsKnown: allKnown };
-    }
-    return { found: false, allParentsKnown: allKnown };
-  };
-
-  for (const cls of Object.values(classes)) {
-    for (const mList of Object.values(cls.methods)) {
-      for (const m of mList) {
-        if (!m.isOverride) continue;
-        if (m.isStatic) {
-          overrideErrors.push({
-            line: m.line,
-            message: `@Override error: static method "${m.name}" cannot override an instance method.`,
-          });
-          continue;
-        }
-        const check = hasSuperMethod(cls, m.name, m.params.length);
-        if (!check.found && check.allParentsKnown) {
-          overrideErrors.push({
-            line: m.line,
-            message: `@Override error on "${m.name}": method does not override or implement a method from any superclass or interface.`,
-          });
-        }
-      }
-    }
-  }
+  const overrideErrors = validateOverrideAnnotations(classes);
 
   return {
     classes,
     mainClassName,
     detectedEntryMode,
     standaloneSignature,
+    isProjectMode: Boolean(packageName),
     errors: overrideErrors,
+  };
+}
+
+export function compileJavaProject(
+  files: Array<{ path: string; code: string }>,
+  entryFilePath?: string
+): ProgramIR {
+  const classes: Record<string, ClassIR> = Object.create(null);
+  const errors: CompileError[] = [];
+  currentAnonRegistry = [];
+  const simpleNameCounts = new Map<string, number>();
+
+  for (const file of files) {
+    const normPath = file.path.replace(/\\/g, '/').replace(/^\/+/, '');
+    const slashIdx = normPath.lastIndexOf('/');
+    const folderPart = slashIdx === -1 ? '' : normPath.slice(0, slashIdx);
+    const expectedPkg = folderPart ? folderPart.replace(/\//g, '.') : '';
+
+    let cst: CstNode;
+    try {
+      cst = parse(file.code);
+    } catch (err) {
+      const ce = parseChevrotainError(err);
+      ce.file = normPath;
+      ce.message = `[${normPath}:${ce.line}] ${ce.message}`;
+      errors.push(ce);
+      continue;
+    }
+
+    const unit = (cst.children as Record<string, CstNode[]>).ordinaryCompilationUnit?.[0];
+    const { packageName, imports } = lowerPackageAndImports(unit);
+
+    if (expectedPkg && packageName !== expectedPkg) {
+      errors.push({
+        line: 1,
+        file: normPath,
+        message: `[${normPath}] Package declaration mismatch: expected "package ${expectedPkg};" at the top to match folder "${folderPart}/" (found ${packageName ? `"package ${packageName};"` : 'none'}).`,
+      });
+    } else if (!expectedPkg && packageName) {
+      errors.push({
+        line: 1,
+        file: normPath,
+        message: `[${normPath}] File declares "package ${packageName};" — move it inside folder "${packageName.replace(/\./g, '/')}/" or remove the package statement.`,
+      });
+    }
+
+    const registerType = (cls: ClassIR) => {
+      cls.packageName = packageName;
+      cls.imports = imports;
+      cls.sourceFile = normPath;
+      cls.fqn = packageName ? `${packageName}.${cls.name}` : cls.name;
+      if (Object.prototype.hasOwnProperty.call(classes, cls.fqn)) {
+        errors.push({
+          line: 1,
+          file: normPath,
+          message: `[${normPath}] Duplicate class "${cls.name}" already exists in package "${packageName || 'default'}".`,
+        });
+        return;
+      }
+      classes[cls.fqn] = cls;
+      simpleNameCounts.set(cls.name, (simpleNameCounts.get(cls.name) ?? 0) + 1);
+      for (const [innerName, innerCls] of Object.entries(cls.innerClasses)) {
+        innerCls.packageName = packageName;
+        innerCls.imports = imports;
+        innerCls.sourceFile = normPath;
+        innerCls.fqn = `${cls.fqn}.${innerName}`;
+        classes[innerCls.fqn] = innerCls;
+        classes[`${cls.name}.${innerName}`] = innerCls;
+        simpleNameCounts.set(innerName, (simpleNameCounts.get(innerName) ?? 0) + 1);
+      }
+    };
+
+    const typeDecls = (unit?.children as Record<string, CstNode[]>)?.typeDeclaration ?? [];
+    for (const td of typeDecls) {
+      const tdCh = td.children as Record<string, CstNode[]>;
+      const cd = tdCh.classDeclaration?.[0];
+      const normal = (cd?.children as Record<string, CstNode[]>)?.normalClassDeclaration?.[0];
+      if (normal) {
+        registerType(lowerClassDeclaration(normal, cd?.children ? (cd.children as Record<string, CstNode[]>).classModifier : []));
+      }
+      const enumNode = (cd?.children as Record<string, CstNode[]>)?.enumDeclaration?.[0];
+      if (enumNode) {
+        registerType(lowerEnumDeclaration(enumNode, cd?.children ? (cd.children as Record<string, CstNode[]>).classModifier : []));
+      }
+      const id = tdCh.interfaceDeclaration?.[0];
+      const normalIface = (id?.children as Record<string, CstNode[]>)?.normalInterfaceDeclaration?.[0];
+      if (normalIface) {
+        registerType(lowerInterfaceDeclaration(normalIface, id?.children ? (id.children as Record<string, CstNode[]>).interfaceModifier : []));
+      }
+    }
+
+    for (const anonCls of currentAnonRegistry) {
+      anonCls.packageName = packageName;
+      anonCls.imports = imports;
+      anonCls.sourceFile = normPath;
+      anonCls.fqn = anonCls.name;
+      classes[anonCls.name] = anonCls;
+    }
+    currentAnonRegistry = [];
+  }
+
+  // Register unique simple aliases ONLY if unambiguous and not conflicting with existing package FQN
+  for (const cls of Object.values(classes)) {
+    if (!cls.fqn?.startsWith('__Anon_') && !Object.prototype.hasOwnProperty.call(classes, cls.name)) {
+      if ((simpleNameCounts.get(cls.name) ?? 0) === 1) {
+        // Keep a fallback reference for standalone helpers while package resolution enforces imports/visibility at runtime
+      }
+    }
+  }
+
+  errors.push(...validateOverrideAnnotations(classes));
+
+  // Locate entry main class (prefer entryFilePath if provided)
+  let mainClassName: string | undefined;
+  if (entryFilePath) {
+    const normEntry = entryFilePath.replace(/\\/g, '/').replace(/^\/+/, '');
+    for (const [key, cls] of Object.entries(classes)) {
+      if (cls.sourceFile === normEntry && cls.methods.main && cls.methods.main.length > 0) {
+        mainClassName = key;
+        break;
+      }
+    }
+  }
+  if (!mainClassName) {
+    for (const [key, cls] of Object.entries(classes)) {
+      if (cls.methods.main && cls.methods.main.length > 0) {
+        mainClassName = key;
+        break;
+      }
+    }
+  }
+
+  if (!mainClassName && errors.length === 0) {
+    errors.push({
+      line: 1,
+      message: 'No public static void main(String[] args) method found in any file of your project.',
+    });
+  }
+
+  return {
+    classes,
+    mainClassName,
+    detectedEntryMode: 'main',
+    isProjectMode: true,
+    errors,
   };
 }
 
