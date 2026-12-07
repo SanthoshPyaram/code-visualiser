@@ -442,6 +442,40 @@ public class Main {
     expect(res.consoleOutput).toContain('W1:Turbo|3.5|true');
   });
 
+  it('resolves interface static constants accessed via implementing object references (m.ownerName)', () => {
+    const code = `interface Owner {
+  String ownerName = "Amarendra Bahubali";
+  int ownerAge = 79;
+  void display();
+}
+interface OwnerSon {
+  String ownerSonName = "Mahendra Bahubali";
+  int Sonage = 49;
+}
+class Mahismathi implements Owner, OwnerSon {
+  String name = "Kingdom";
+  public void display() {
+    System.out.println("Display called for " + ownerName + " & " + ownerSonName);
+  }
+}
+public class Main {
+  public static void main(String[] args) {
+    Mahismathi m = new Mahismathi();
+    System.out.println(m.ownerName);
+    System.out.println(m.ownerSonName);
+    System.out.println(m.ownerAge + "|" + m.Sonage + "|" + m.name);
+    m.display();
+  }
+}`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput).toContain('Amarendra Bahubali');
+    expect(res.consoleOutput).toContain('Mahendra Bahubali');
+    expect(res.consoleOutput).toContain('79|49|Kingdom');
+    expect(res.consoleOutput).toContain('Display called for Amarendra Bahubali & Mahendra Bahubali');
+  });
+
   it('compiles and executes all 216 built-in problems in visual mode without errors', () => {
     const failures: Array<{ id: string; title: string; errors: unknown; stackOverflow: boolean; output: string }> = [];
     for (const p of PROBLEMS_DATABASE) {

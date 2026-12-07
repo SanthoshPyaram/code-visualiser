@@ -2118,17 +2118,32 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     if (target.kind === 'fieldAccess') {
       const obj = evalExpr(target.target, frame);
       if (isJavaObjectKind<JavaObject>(obj, 'object')) {
-        const cur = obj.fields[target.field] ?? 0;
-        const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
+        if (Object.prototype.hasOwnProperty.call(obj.fields, target.field)) {
+          const cur = obj.fields[target.field] ?? 0;
+          const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
+          obj.fields[target.field] = next;
+          return next;
+        }
+        const staticCell = findStaticFieldInHierarchy(obj.className, target.field);
+        if (staticCell) {
+          const cur = staticCell.val;
+          const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
+          staticCell.val = coerceByType(staticCell.type, next);
+          return next;
+        }
+        const next = op === '=' ? rhsEval() : applyCompoundOp(op, 0, rhsEval());
         obj.fields[target.field] = next;
         return next;
       }
       const ns = getStaticNamespace(target.target);
-      if (ns && staticFields[ns] && target.field in staticFields[ns]) {
-        const cur = staticFields[ns][target.field].val;
-        const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
-        staticFields[ns][target.field].val = coerceByType(staticFields[ns][target.field].type, next);
-        return next;
+      if (ns) {
+        const staticCell = findStaticFieldInHierarchy(ns, target.field);
+        if (staticCell) {
+          const cur = staticCell.val;
+          const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
+          staticCell.val = coerceByType(staticCell.type, next);
+          return next;
+        }
       }
     }
     if (target.kind === 'index') {
@@ -2339,7 +2354,12 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
               return sMap.get(`${parentClass}.${expr.field}`) ?? null;
             }
           }
-          return tVal.fields[expr.field] ?? null;
+          if (Object.prototype.hasOwnProperty.call(tVal.fields, expr.field)) {
+            return tVal.fields[expr.field] ?? null;
+          }
+          const staticInHier = findStaticFieldInHierarchy(tVal.className, expr.field);
+          if (staticInHier) return staticInHier.val;
+          return null;
         }
         return null;
       }
