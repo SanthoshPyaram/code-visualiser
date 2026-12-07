@@ -155,6 +155,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
   const activeToStringIds = new Set<number>();
   const shadowedSuperFields = new WeakMap<JavaObject, Map<string, JavaVal>>();
   const anonCapturedVars = new WeakMap<JavaObject, Record<string, { val: JavaVal; type: string }>>();
+  const enclosingOuterObjects = new WeakMap<JavaObject, JavaObject>();
 
   function renderJavaString(val: JavaVal, callLine = 1): string {
     if (isJavaObjectKind<JavaObject>(val, 'object') && !activeToStringIds.has(val.id)) {
@@ -788,10 +789,14 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       if (Object.prototype.hasOwnProperty.call(frame.scopes[i].vars, name)) return frame.scopes[i].vars[name];
     }
     if (Object.prototype.hasOwnProperty.call(frame.args, name)) return frame.args[name];
-    if (frame.thisObj && Object.prototype.hasOwnProperty.call(frame.thisObj.fields, name)) {
-      return { val: frame.thisObj.fields[name], type: 'Object' };
-    }
     if (frame.thisObj) {
+      let curObj: JavaObject | undefined = frame.thisObj;
+      while (curObj) {
+        if (Object.prototype.hasOwnProperty.call(curObj.fields, name)) {
+          return { val: curObj.fields[name], type: 'Object' };
+        }
+        curObj = enclosingOuterObjects.get(curObj);
+      }
       const cap = anonCapturedVars.get(frame.thisObj);
       if (cap && Object.prototype.hasOwnProperty.call(cap, name)) return cap[name];
     }
@@ -815,9 +820,15 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       frame.args[name].val = coerceByType(frame.args[name].type, val);
       return;
     }
-    if (frame.thisObj && name in frame.thisObj.fields) {
-      frame.thisObj.fields[name] = val;
-      return;
+    if (frame.thisObj) {
+      let curObj: JavaObject | undefined = frame.thisObj;
+      while (curObj) {
+        if (Object.prototype.hasOwnProperty.call(curObj.fields, name)) {
+          curObj.fields[name] = val;
+          return;
+        }
+        curObj = enclosingOuterObjects.get(curObj);
+      }
     }
     const clsStatic = staticFields[frame.className] ?? (program.mainClassName ? staticFields[program.mainClassName] : undefined);
     if (clsStatic && name in clsStatic) {
@@ -1083,7 +1094,13 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
   }
 
-  function instantiateObject(className: string, argVals: JavaVal[], frame: RuntimeFrame, anonBase?: string): JavaVal {
+  function instantiateObject(
+    className: string,
+    argVals: JavaVal[],
+    frame: RuntimeFrame,
+    anonBase?: string,
+    outerObj?: JavaObject
+  ): JavaVal {
     const cleanName = className.replace(/<.*>$/, '');
     if (cleanName === 'ArrayList' || cleanName === 'List' || cleanName === 'LinkedList') {
       const subtype = cleanName === 'LinkedList' ? 'LinkedList' : 'ArrayList';
@@ -1155,6 +1172,17 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       return { __kind: 'object', className: cleanName, id: nextObjId++, fields: {} };
     }
     const obj: JavaObject = { __kind: 'object', className: cleanName, id: nextObjId++, fields: {} };
+
+    // Link enclosing outer object when created via `outer.new Inner()` or from an enclosing instance method
+    if (outerObj) {
+      enclosingOuterObjects.set(obj, outerObj);
+    } else if (frame.thisObj) {
+      const outerCls = program.classes[frame.thisObj.className];
+      const simpleInner = cleanName.includes('.') ? cleanName.split('.').pop()! : cleanName;
+      if (outerCls && Object.prototype.hasOwnProperty.call(outerCls.innerClasses, simpleInner)) {
+        enclosingOuterObjects.set(obj, frame.thisObj);
+      }
+    }
 
     // Fix anonymous class parent vs interface distinction once base class/interface table is populated
     if (anonBase) {
@@ -2382,7 +2410,9 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         return instantiateArrayFromInit(expr, 'int', frame);
       case 'newObject': {
         const argVals = expr.args.map((a) => evalExpr(a, frame));
-        return instantiateObject(expr.className, argVals, frame, expr.anonBase);
+        const outerVal = expr.outerTarget ? evalExpr(expr.outerTarget, frame) : undefined;
+        const outerObj = isJavaObjectKind<JavaObject>(outerVal, 'object') ? outerVal : undefined;
+        return instantiateObject(expr.className, argVals, frame, expr.anonBase, outerObj);
       }
       case 'lambda': {
         const capturedVars: Record<string, { val: JavaVal; type: string }> = {};
@@ -2409,9 +2439,22 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         const argVals = expr.args.map((a) => evalExpr(a, frame));
         if (!expr.target) {
           const targetClass = frame.thisObj ? frame.thisObj.className : frame.className;
-          const res = resolveUserMethod(targetClass, expr.name, argVals, true);
+          const res = resolveUserMethod(targetClass, expr.name, argVals, false);
           if (res) {
             return callUserMethod(res.cls, res.method, argVals, expr.line, res.method.isStatic ? undefined : frame.thisObj);
+          }
+          // Walk enclosing outer objects if called inside an inner class
+          let outerCur = frame.thisObj ? enclosingOuterObjects.get(frame.thisObj) : undefined;
+          while (outerCur) {
+            const outerRes = resolveUserMethod(outerCur.className, expr.name, argVals, false);
+            if (outerRes) {
+              return callUserMethod(outerRes.cls, outerRes.method, argVals, expr.line, outerRes.method.isStatic ? undefined : outerCur);
+            }
+            outerCur = enclosingOuterObjects.get(outerCur);
+          }
+          const mainRes = resolveUserMethod(targetClass, expr.name, argVals, true);
+          if (mainRes) {
+            return callUserMethod(mainRes.cls, mainRes.method, argVals, expr.line, mainRes.method.isStatic ? undefined : frame.thisObj);
           }
           return undefined;
         }

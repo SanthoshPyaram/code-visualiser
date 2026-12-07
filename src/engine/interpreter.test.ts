@@ -476,6 +476,43 @@ public class Main {
     expect(res.consoleOutput).toContain('Display called for Amarendra Bahubali & Mahendra Bahubali');
   });
 
+  it('supports qualified non-static inner class instantiation (m.new Inner()), enclosing access & static nested classes', () => {
+    const code = `class Mahishmathi {
+  String name = "Kingdom";
+  String king = "Bahubali";
+  String queen = "Devasena";
+
+  class KingDom {
+    String king = "Ranabali";
+    String queen = "Jayamma";
+    public void display() {
+      System.out.println("Inner display -> " + name + ":" + king + "/" + queen);
+    }
+  }
+
+  static class Fortress {
+    String gate = "IronGate";
+  }
+}
+
+public class Main {
+  public static void main(String[] args) {
+    Mahishmathi m = new Mahishmathi();
+    Mahishmathi.KingDom k = m.new KingDom();
+    Mahishmathi.Fortress f = new Mahishmathi.Fortress();
+    System.out.println(m.king + "|" + m.queen);
+    System.out.println(k.king + "|" + k.queen + "|" + f.gate);
+    k.display();
+  }
+}`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput).toContain('Bahubali|Devasena');
+    expect(res.consoleOutput).toContain('Ranabali|Jayamma|IronGate');
+    expect(res.consoleOutput).toContain('Inner display -> Kingdom:Ranabali/Jayamma');
+  });
+
   it('compiles and executes all 216 built-in problems in visual mode without errors', () => {
     const failures: Array<{ id: string; title: string; errors: unknown; stackOverflow: boolean; output: string }> = [];
     for (const p of PROBLEMS_DATABASE) {

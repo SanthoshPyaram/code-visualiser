@@ -117,7 +117,7 @@ export type ExprIR =
   | { kind: 'call'; target?: ExprIR; name: string; args: ExprIR[]; line: number }
   | { kind: 'fieldAccess'; target: ExprIR; field: string; line: number }
   | { kind: 'index'; target: ExprIR; index: ExprIR; line: number }
-  | { kind: 'newObject'; className: string; args: ExprIR[]; anonBase?: string; line: number }
+  | { kind: 'newObject'; className: string; args: ExprIR[]; anonBase?: string; outerTarget?: ExprIR; line: number }
   | { kind: 'newArray'; elementType: string; dimExprs: ExprIR[]; extraDims: number; initializer?: ExprIR; line: number }
   | { kind: 'arrayInit'; elements: ExprIR[]; line: number }
   | { kind: 'lambda'; params: ParamIR[]; exprBody?: ExprIR; blockBody?: StmtIR[]; line: number };
@@ -430,35 +430,38 @@ function lowerArgumentList(argListNode?: CstNode): ExprIR[] {
   return exprs.map(lowerExpression);
 }
 
+function lowerUnqualifiedClassInstance(u: CstNode, line: number, outerTarget?: ExprIR): ExprIR {
+  const uch = u.children as Record<string, CstNode[]>;
+  const typeNode = uch.classOrInterfaceTypeToInstantiate[0];
+  const ids = (typeNode.children as Record<string, IToken[]>).Identifier ?? [];
+  const baseName = ids.map((t) => t.image).join('.');
+  const args = lowerArgumentList(uch.argumentList?.[0]);
+  if (uch.classBody?.[0]) {
+    const simpleBase = ids[ids.length - 1]?.image ?? baseName;
+    const anonName = `__Anon_${simpleBase}_${currentAnonRegistry.length + 1}`;
+    const anonIR: ClassIR = {
+      name: anonName,
+      superClass: simpleBase,
+      interfaces: [simpleBase],
+      isAbstract: false,
+      isInterface: false,
+      fields: [],
+      constructors: [],
+      methods: Object.create(null),
+      innerClasses: Object.create(null),
+    };
+    lowerClassBodyInto(uch.classBody[0], anonIR);
+    currentAnonRegistry.push(anonIR);
+    return { kind: 'newObject', className: anonName, anonBase: simpleBase, outerTarget, args, line };
+  }
+  return { kind: 'newObject', className: baseName, outerTarget, args, line };
+}
+
 function lowerNewExpression(node: CstNode): ExprIR {
   const line = getLine(node);
   const ch = node.children as Record<string, CstNode[]>;
   if (ch.unqualifiedClassInstanceCreationExpression?.[0]) {
-    const u = ch.unqualifiedClassInstanceCreationExpression[0];
-    const uch = u.children as Record<string, CstNode[]>;
-    const typeNode = uch.classOrInterfaceTypeToInstantiate[0];
-    const ids = (typeNode.children as Record<string, IToken[]>).Identifier ?? [];
-    const baseName = ids.map((t) => t.image).join('.');
-    const args = lowerArgumentList(uch.argumentList?.[0]);
-    if (uch.classBody?.[0]) {
-      const simpleBase = ids[ids.length - 1]?.image ?? baseName;
-      const anonName = `__Anon_${simpleBase}_${currentAnonRegistry.length + 1}`;
-      const anonIR: ClassIR = {
-        name: anonName,
-        superClass: simpleBase,
-        interfaces: [simpleBase],
-        isAbstract: false,
-        isInterface: false,
-        fields: [],
-        constructors: [],
-        methods: Object.create(null),
-        innerClasses: Object.create(null),
-      };
-      lowerClassBodyInto(uch.classBody[0], anonIR);
-      currentAnonRegistry.push(anonIR);
-      return { kind: 'newObject', className: anonName, anonBase: simpleBase, args, line };
-    }
-    return { kind: 'newObject', className: baseName, args, line };
+    return lowerUnqualifiedClassInstance(ch.unqualifiedClassInstanceCreationExpression[0], line);
   }
   if (ch.arrayCreationExpression?.[0]) {
     const ac = ch.arrayCreationExpression[0];
@@ -601,6 +604,12 @@ function lowerPrimary(node: CstNode): ExprIR {
       } else if (currentExpr.kind === 'var') {
         currentExpr = { kind: 'call', name: currentExpr.name, args, line: sLine };
       }
+    } else if (sch.unqualifiedClassInstanceCreationExpression?.[0]) {
+      currentExpr = lowerUnqualifiedClassInstance(
+        sch.unqualifiedClassInstanceCreationExpression[0] as CstNode,
+        sLine,
+        currentExpr
+      );
     } else if (sch.arrayAccessSuffix?.[0]) {
       const aas = sch.arrayAccessSuffix[0] as CstNode;
       const idxExpr = lowerExpression((aas.children as Record<string, CstNode[]>).expression[0]);
@@ -1311,6 +1320,7 @@ export function compileJavaSource(source: string): ProgramIR {
       // Register inner classes at top level too so `new Node(...)` works seamlessly
       for (const [innerName, innerCls] of Object.entries(cls.innerClasses)) {
         classes[innerName] = innerCls;
+        classes[`${cls.name}.${innerName}`] = innerCls;
       }
     }
     const enumNode = (cd?.children as Record<string, CstNode[]>)?.enumDeclaration?.[0];
