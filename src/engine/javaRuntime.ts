@@ -53,7 +53,19 @@ export interface JavaQueue {
   readonly __kind: 'queue';
   subtype?: 'ArrayDeque' | 'PriorityQueue' | 'LinkedList';
   reverseOrder?: boolean;
+  comparator?: JavaLambda;
   items: JavaVal[];
+}
+
+export interface JavaLambda {
+  readonly __kind: 'lambda';
+  id: number;
+  params: Array<{ name: string; type: string; isVarargs?: boolean }>;
+  exprBody?: unknown;
+  blockBody?: unknown[];
+  capturedVars: Record<string, { val: JavaVal; type: string }>;
+  capturedThis?: JavaObject;
+  capturedClassName: string;
 }
 
 export interface JavaScanner {
@@ -92,7 +104,8 @@ export type JavaVal =
   | JavaQueue
   | JavaScanner
   | JavaBufferedReader
-  | JavaObject;
+  | JavaObject
+  | JavaLambda;
 
 export function makeChar(ch: string | number): JavaChar {
   if (typeof ch === 'number') {
@@ -170,6 +183,9 @@ export function toJavaString(v: JavaVal): string {
     if ('val' in v.fields) return `${v.className}(${toJavaString(v.fields.val)})`;
     if ('data' in v.fields) return `${v.className}(${toJavaString(v.fields.data)})`;
     return `${v.className}#${v.id}`;
+  }
+  if (isJavaObjectKind<JavaLambda>(v, 'lambda')) {
+    return `Lambda#${v.id}(${v.params.map((p) => p.name).join(', ')})`;
   }
   return String(v);
 }

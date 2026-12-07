@@ -49,6 +49,7 @@ import {
   type JavaArray,
   type JavaBufferedReader,
   type JavaHeapString,
+  type JavaLambda,
   type JavaList,
   type JavaMap,
   type JavaObject,
@@ -153,6 +154,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
   const varLastStringValue = new Map<string, string>();
   const activeToStringIds = new Set<number>();
   const shadowedSuperFields = new WeakMap<JavaObject, Map<string, JavaVal>>();
+  const anonCapturedVars = new WeakMap<JavaObject, Record<string, { val: JavaVal; type: string }>>();
 
   function renderJavaString(val: JavaVal, callLine = 1): string {
     if (isJavaObjectKind<JavaObject>(val, 'object') && !activeToStringIds.has(val.id)) {
@@ -766,16 +768,39 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     });
   }
 
+  function findStaticFieldInHierarchy(className: string, fieldName: string): { val: JavaVal; type: string } | undefined {
+    const chain = getInheritanceChain(className);
+    for (const cName of chain) {
+      if (staticFields[cName] && Object.prototype.hasOwnProperty.call(staticFields[cName], fieldName)) {
+        return staticFields[cName][fieldName];
+      }
+    }
+    for (const iface of collectInterfaces(className)) {
+      if (staticFields[iface] && Object.prototype.hasOwnProperty.call(staticFields[iface], fieldName)) {
+        return staticFields[iface][fieldName];
+      }
+    }
+    return undefined;
+  }
+
   function findVarCell(frame: RuntimeFrame, name: string): { val: JavaVal; type: string } | undefined {
     for (let i = frame.scopes.length - 1; i >= 0; i--) {
-      if (name in frame.scopes[i].vars) return frame.scopes[i].vars[name];
+      if (Object.prototype.hasOwnProperty.call(frame.scopes[i].vars, name)) return frame.scopes[i].vars[name];
     }
-    if (name in frame.args) return frame.args[name];
-    if (frame.thisObj && name in frame.thisObj.fields) {
+    if (Object.prototype.hasOwnProperty.call(frame.args, name)) return frame.args[name];
+    if (frame.thisObj && Object.prototype.hasOwnProperty.call(frame.thisObj.fields, name)) {
       return { val: frame.thisObj.fields[name], type: 'Object' };
     }
-    const clsStatic = staticFields[frame.className] ?? (program.mainClassName ? staticFields[program.mainClassName] : undefined);
-    if (clsStatic && name in clsStatic) return clsStatic[name];
+    if (frame.thisObj) {
+      const cap = anonCapturedVars.get(frame.thisObj);
+      if (cap && Object.prototype.hasOwnProperty.call(cap, name)) return cap[name];
+    }
+    const hierStatic = findStaticFieldInHierarchy(frame.className, name);
+    if (hierStatic) return hierStatic;
+    if (program.mainClassName) {
+      const mainStatic = staticFields[program.mainClassName];
+      if (mainStatic && Object.prototype.hasOwnProperty.call(mainStatic, name)) return mainStatic[name];
+    }
     return undefined;
   }
 
@@ -1023,7 +1048,42 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
   }
 
-  function instantiateObject(className: string, argVals: JavaVal[], frame: RuntimeFrame): JavaVal {
+  function invokeLambda(lam: JavaLambda, argVals: JavaVal[], callLine: number): JavaVal {
+    const parentFrame = frames[frames.length - 1];
+    const lamFrame: RuntimeFrame = {
+      frameId: `f${nextFrameId++}`,
+      methodName: 'lambda',
+      className: lam.capturedClassName,
+      thisObj: lam.capturedThis,
+      args: {},
+      scopes: [{ vars: { ...lam.capturedVars } }],
+      currentLine: callLine,
+      status: 'ACTIVE',
+      depth: frames.length,
+      parentFrameId: parentFrame?.frameId,
+      hasCalledChildInBlock: false,
+    };
+    bindParamsToFrame(lam.params, argVals, lamFrame.args);
+    frames.push(lamFrame);
+    try {
+      if (lam.exprBody) {
+        return evalExpr(lam.exprBody as ExprIR, lamFrame);
+      }
+      if (lam.blockBody) {
+        for (const s of lam.blockBody as StmtIR[]) {
+          execStmt(s, lamFrame);
+        }
+      }
+      return undefined;
+    } catch (sig) {
+      if (sig instanceof ReturnSignal) return sig.value;
+      throw sig;
+    } finally {
+      frames.pop();
+    }
+  }
+
+  function instantiateObject(className: string, argVals: JavaVal[], frame: RuntimeFrame, anonBase?: string): JavaVal {
     const cleanName = className.replace(/<.*>$/, '');
     if (cleanName === 'ArrayList' || cleanName === 'List' || cleanName === 'LinkedList') {
       const subtype = cleanName === 'LinkedList' ? 'LinkedList' : 'ArrayList';
@@ -1037,7 +1097,8 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
     if (cleanName === 'PriorityQueue') {
       const isRev = argVals.some((a) => a === '__REVERSE_ORDER__');
-      return { __kind: 'queue', subtype: 'PriorityQueue', reverseOrder: isRev, items: [] };
+      const cmp = argVals.find((a) => isJavaObjectKind<JavaLambda>(a, 'lambda')) as JavaLambda | undefined;
+      return { __kind: 'queue', subtype: 'PriorityQueue', reverseOrder: isRev, comparator: cmp, items: [] };
     }
     if (cleanName === 'StringBuilder') {
       const initText = argVals[0] !== undefined && typeof argVals[0] !== 'number' ? toJavaString(argVals[0]) : '';
@@ -1095,6 +1156,25 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
     const obj: JavaObject = { __kind: 'object', className: cleanName, id: nextObjId++, fields: {} };
 
+    // Fix anonymous class parent vs interface distinction once base class/interface table is populated
+    if (anonBase) {
+      const baseCls = program.classes[anonBase];
+      if (baseCls?.isInterface) {
+        cls.superClass = undefined;
+        cls.interfaces = [anonBase];
+      } else {
+        cls.superClass = anonBase;
+        cls.interfaces = [];
+      }
+      // Capture enclosing local variables & args so anonymous classes can reference them
+      const cap: Record<string, { val: JavaVal; type: string }> = {};
+      for (const [k, entry] of Object.entries(frame.args)) cap[k] = { ...entry };
+      for (const sc of frame.scopes) {
+        for (const [k, entry] of Object.entries(sc.vars)) cap[k] = { ...entry };
+      }
+      anonCapturedVars.set(obj, cap);
+    }
+
     // Initialize non-static fields from top ancestor class down to concrete subclass (preserving shadowed parent values)
     const chain = getInheritanceChain(cleanName).reverse();
     const superMap = new Map<string, JavaVal>();
@@ -1107,7 +1187,6 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           if (f.name in obj.fields && cName !== cleanName) {
             superMap.set(`${cName}.${f.name}`, fVal);
           } else if (f.name in obj.fields) {
-            // Preserve previous owner's value under parent class before overwriting child's field
             for (const prevCls of chain) {
               if (prevCls === cName) break;
               if (program.classes[prevCls]?.fields.some((pf) => !pf.isStatic && pf.name === f.name) && !superMap.has(`${prevCls}.${f.name}`)) {
@@ -1121,7 +1200,11 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     }
     if (superMap.size > 0) shadowedSuperFields.set(obj, superMap);
 
-    runConstructor(cleanName, obj, argVals, frame.currentLine);
+    if (anonBase && cls.constructors.length === 0 && cls.superClass) {
+      runConstructor(cls.superClass, obj, argVals, frame.currentLine);
+    } else {
+      runConstructor(cleanName, obj, argVals, frame.currentLine);
+    }
     return obj;
   }
 
@@ -1551,9 +1634,10 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
     if (isJavaObjectKind<JavaQueue>(targetVal, 'queue')) {
       const sortHeap = () => {
         if (targetVal.subtype === 'PriorityQueue') {
-          targetVal.items.sort((a, b) =>
-            targetVal.reverseOrder ? toNumber(b) - toNumber(a) : toNumber(a) - toNumber(b)
-          );
+          targetVal.items.sort((a, b) => {
+            if (targetVal.comparator) return toNumber(invokeLambda(targetVal.comparator, [a, b], line));
+            return targetVal.reverseOrder ? toNumber(b) - toNumber(a) : toNumber(a) - toNumber(b);
+          });
         }
       };
       switch (name) {
@@ -1802,6 +1886,11 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       if (name === 'close') return undefined;
     }
 
+    if (isJavaObjectKind<JavaLambda>(targetVal, 'lambda')) {
+      if (name === 'toString') return toJavaString(targetVal);
+      return invokeLambda(targetVal, argVals, line);
+    }
+
     if (isJavaObjectKind<JavaObject>(targetVal, 'object')) {
       const res = resolveUserMethod(targetVal.className, name, argVals, false);
       if (res) {
@@ -1848,6 +1937,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         case 'round': return Math.round(a);
         case 'log': return Math.log(a);
         case 'log10': return Math.log10(a);
+        case 'random': return Math.random();
       }
     }
     if (namespace === 'Integer') {
@@ -1855,15 +1945,42 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         case 'parseInt':
         case 'valueOf':
           return parseInt(toJavaString(argVals[0]), 10) || 0;
+        case 'compare': {
+          const x = toNumber(argVals[0]);
+          const y = toNumber(argVals[1]);
+          return x < y ? -1 : x > y ? 1 : 0;
+        }
         case 'toString': return String(toNumber(argVals[0]));
         case 'toBinaryString': return (toNumber(argVals[0]) >>> 0).toString(2);
       }
     }
     if (namespace === 'Long') {
       if (methodName === 'parseLong') return parseInt(toJavaString(argVals[0]), 10) || 0;
+      if (methodName === 'compare') {
+        const x = toNumber(argVals[0]);
+        const y = toNumber(argVals[1]);
+        return x < y ? -1 : x > y ? 1 : 0;
+      }
+    }
+    if (namespace === 'Double') {
+      if (methodName === 'parseDouble' || methodName === 'valueOf') return parseFloat(toJavaString(argVals[0])) || 0;
+      if (methodName === 'compare') {
+        const x = toNumber(argVals[0]);
+        const y = toNumber(argVals[1]);
+        return x < y ? -1 : x > y ? 1 : 0;
+      }
+    }
+    if (namespace === 'Boolean') {
+      if (methodName === 'parseBoolean' || methodName === 'valueOf') return toJavaString(argVals[0]).toLowerCase() === 'true';
     }
     if (namespace === 'String') {
       if (methodName === 'valueOf') return renderJavaString(argVals[0], line);
+      if (methodName === 'format') {
+        let fmt = toJavaString(argVals[0]);
+        let argIdx = 1;
+        fmt = fmt.replace(/%[sdifcb]/g, () => renderJavaString(argVals[argIdx++], line));
+        return fmt;
+      }
       if (methodName === 'join') {
         const delim = toJavaString(argVals[0]);
         if (isJavaObjectKind<JavaList>(argVals[1], 'list')) {
@@ -1892,7 +2009,14 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
             arr.items.fill(argVals[1]);
             return undefined;
           case 'sort':
-            arr.items.sort((x, y) => toNumber(x) - toNumber(y));
+            if (isJavaObjectKind<JavaLambda>(argVals[1], 'lambda')) {
+              const cmp = argVals[1];
+              arr.items.sort((x, y) => toNumber(invokeLambda(cmp, [x, y], line)));
+            } else if (argVals[1] === '__REVERSE_ORDER__') {
+              arr.items.sort((x, y) => toNumber(y) - toNumber(x));
+            } else {
+              arr.items.sort((x, y) => toNumber(x) - toNumber(y));
+            }
             return undefined;
           case 'copyOf': {
             const newLen = toNumber(argVals[1]);
@@ -1928,7 +2052,16 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
       const list = argVals[0];
       if (isJavaObjectKind<JavaList>(list, 'list')) {
         switch (methodName) {
-          case 'sort': list.items.sort((a, b) => toNumber(a) - toNumber(b)); return undefined;
+          case 'sort':
+            if (isJavaObjectKind<JavaLambda>(argVals[1], 'lambda')) {
+              const cmp = argVals[1];
+              list.items.sort((a, b) => toNumber(invokeLambda(cmp, [a, b], line)));
+            } else if (argVals[1] === '__REVERSE_ORDER__') {
+              list.items.sort((a, b) => toNumber(b) - toNumber(a));
+            } else {
+              list.items.sort((a, b) => toNumber(a) - toNumber(b));
+            }
+            return undefined;
           case 'reverse': list.items.reverse(); return undefined;
           case 'swap': {
             const i = toNumber(argVals[1]);
@@ -2190,8 +2323,9 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         if (ns === 'Long' && expr.field === 'MAX_VALUE') return 9007199254740991;
         if (ns === 'Long' && expr.field === 'MIN_VALUE') return -9007199254740991;
         if (ns === 'Math' && expr.field === 'PI') return Math.PI;
-        if (ns && staticFields[ns] && expr.field in staticFields[ns]) {
-          return staticFields[ns][expr.field].val;
+        if (ns) {
+          const foundStatic = findStaticFieldInHierarchy(ns, expr.field);
+          if (foundStatic) return foundStatic.val;
         }
         const tVal = evalExpr(expr.target, frame);
         if (isJavaObjectKind<JavaArray>(tVal, 'array') && expr.field === 'length') {
@@ -2228,7 +2362,28 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
         return instantiateArrayFromInit(expr, 'int', frame);
       case 'newObject': {
         const argVals = expr.args.map((a) => evalExpr(a, frame));
-        return instantiateObject(expr.className, argVals, frame);
+        return instantiateObject(expr.className, argVals, frame, expr.anonBase);
+      }
+      case 'lambda': {
+        const capturedVars: Record<string, { val: JavaVal; type: string }> = {};
+        for (const [k, entry] of Object.entries(frame.args)) {
+          capturedVars[k] = { ...entry };
+        }
+        for (const sc of frame.scopes) {
+          for (const [k, entry] of Object.entries(sc.vars)) {
+            capturedVars[k] = { ...entry };
+          }
+        }
+        return {
+          __kind: 'lambda',
+          id: nextObjId++,
+          params: expr.params,
+          exprBody: expr.exprBody,
+          blockBody: expr.blockBody,
+          capturedVars,
+          capturedThis: frame.thisObj,
+          capturedClassName: frame.className,
+        } as JavaLambda;
       }
       case 'call': {
         const argVals = expr.args.map((a) => evalExpr(a, frame));
@@ -2241,9 +2396,9 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           return undefined;
         }
         if (expr.target.kind === 'super') {
-          const parentClass = program.classes[frame.className]?.superClass;
-          if (parentClass) {
-            const res = resolveUserMethod(parentClass, expr.name, argVals, false);
+          const targetSuper = expr.target.qualifier ?? program.classes[frame.className]?.superClass;
+          if (targetSuper) {
+            const res = resolveUserMethod(targetSuper, expr.name, argVals, false);
             if (res) {
               return callUserMethod(res.cls, res.method, argVals, expr.line, frame.thisObj);
             }
@@ -2251,7 +2406,7 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           return undefined;
         }
         const ns = getStaticNamespace(expr.target);
-        if (ns && (ns === 'System.out' || ns === 'Math' || ns === 'Integer' || ns === 'Long' || ns === 'String' || ns === 'Character' || ns === 'Arrays' || ns === 'Collections' || ns === 'List' || ns === 'Comparator' || program.classes[ns])) {
+        if (ns && (ns === 'System.out' || ns === 'Math' || ns === 'Integer' || ns === 'Long' || ns === 'Double' || ns === 'Boolean' || ns === 'String' || ns === 'Character' || ns === 'Arrays' || ns === 'Collections' || ns === 'List' || ns === 'Comparator' || program.classes[ns])) {
           return evalStaticCall(ns, expr.name, argVals, expr.line);
         }
         const targetVal = evalExpr(expr.target, frame);
@@ -2501,7 +2656,19 @@ export function executeJavaProgram(source: string, options: RunOptions): Compile
           const c = stmt.cases[i];
           if (c.values === 'default') {
             defaultIdx = i;
-          } else if (c.values.some((ve) => deepEquals(targetVal, evalExpr(ve, frame)))) {
+          } else if (
+            c.values.some((ve) => {
+              if (
+                ve.kind === 'var' &&
+                isJavaObjectKind<JavaObject>(targetVal, 'object') &&
+                program.classes[targetVal.className]?.isEnum
+              ) {
+                const enumVal = staticFields[targetVal.className]?.[ve.name]?.val;
+                if (enumVal !== undefined && deepEquals(targetVal, enumVal)) return true;
+              }
+              return deepEquals(targetVal, evalExpr(ve, frame));
+            })
+          ) {
             matchedIdx = i;
             break;
           }

@@ -108,7 +108,7 @@ export type ExprIR =
   | { kind: 'literal'; valueType: 'int' | 'double' | 'boolean' | 'char' | 'string' | 'null'; raw: string; line: number }
   | { kind: 'var'; name: string; line: number }
   | { kind: 'this'; line: number }
-  | { kind: 'super'; line: number }
+  | { kind: 'super'; qualifier?: string; line: number }
   | { kind: 'assign'; target: ExprIR; op: string; value: ExprIR; line: number }
   | { kind: 'binary'; op: string; left: ExprIR; right: ExprIR; line: number }
   | { kind: 'unary'; op: string; prefix: boolean; operand: ExprIR; line: number }
@@ -117,9 +117,12 @@ export type ExprIR =
   | { kind: 'call'; target?: ExprIR; name: string; args: ExprIR[]; line: number }
   | { kind: 'fieldAccess'; target: ExprIR; field: string; line: number }
   | { kind: 'index'; target: ExprIR; index: ExprIR; line: number }
-  | { kind: 'newObject'; className: string; args: ExprIR[]; line: number }
+  | { kind: 'newObject'; className: string; args: ExprIR[]; anonBase?: string; line: number }
   | { kind: 'newArray'; elementType: string; dimExprs: ExprIR[]; extraDims: number; initializer?: ExprIR; line: number }
-  | { kind: 'arrayInit'; elements: ExprIR[]; line: number };
+  | { kind: 'arrayInit'; elements: ExprIR[]; line: number }
+  | { kind: 'lambda'; params: ParamIR[]; exprBody?: ExprIR; blockBody?: StmtIR[]; line: number };
+
+let currentAnonRegistry: ClassIR[] = [];
 
 function isToken(el: CstElement): el is IToken {
   return 'image' in el;
@@ -435,9 +438,27 @@ function lowerNewExpression(node: CstNode): ExprIR {
     const uch = u.children as Record<string, CstNode[]>;
     const typeNode = uch.classOrInterfaceTypeToInstantiate[0];
     const ids = (typeNode.children as Record<string, IToken[]>).Identifier ?? [];
-    const className = ids.map((t) => t.image).join('.');
+    const baseName = ids.map((t) => t.image).join('.');
     const args = lowerArgumentList(uch.argumentList?.[0]);
-    return { kind: 'newObject', className, args, line };
+    if (uch.classBody?.[0]) {
+      const simpleBase = ids[ids.length - 1]?.image ?? baseName;
+      const anonName = `__Anon_${simpleBase}_${currentAnonRegistry.length + 1}`;
+      const anonIR: ClassIR = {
+        name: anonName,
+        superClass: simpleBase,
+        interfaces: [simpleBase],
+        isAbstract: false,
+        isInterface: false,
+        fields: [],
+        constructors: [],
+        methods: Object.create(null),
+        innerClasses: Object.create(null),
+      };
+      lowerClassBodyInto(uch.classBody[0], anonIR);
+      currentAnonRegistry.push(anonIR);
+      return { kind: 'newObject', className: anonName, anonBase: simpleBase, args, line };
+    }
+    return { kind: 'newObject', className: baseName, args, line };
   }
   if (ch.arrayCreationExpression?.[0]) {
     const ac = ch.arrayCreationExpression[0];
@@ -538,6 +559,18 @@ function lowerPrimary(node: CstNode): ExprIR {
       if (i === 0 && pendingNameParts) {
         if (pendingNameParts.length === 1) {
           currentExpr = { kind: 'call', name: pendingNameParts[0], args, line: sLine };
+        } else if (pendingNameParts.length >= 3 && pendingNameParts[1] === 'super') {
+          let target: ExprIR = { kind: 'super', qualifier: pendingNameParts[0], line: sLine };
+          for (let j = 2; j < pendingNameParts.length - 1; j++) {
+            target = { kind: 'fieldAccess', target, field: pendingNameParts[j], line: sLine };
+          }
+          currentExpr = {
+            kind: 'call',
+            target,
+            name: pendingNameParts[pendingNameParts.length - 1],
+            args,
+            line: sLine,
+          };
         } else {
           let target: ExprIR =
             pendingNameParts[0] === 'super'
@@ -596,10 +629,60 @@ function lowerConditionalExpression(node: CstNode): ExprIR {
   return base;
 }
 
+function lowerLambdaExpression(node: CstNode): ExprIR {
+  const line = getLine(node);
+  const ch = node.children as Record<string, CstNode[]>;
+  const params: ParamIR[] = [];
+
+  const lp = ch.lambdaParameters?.[0];
+  const lpCh = lp?.children as Record<string, CstElement[]> | undefined;
+  if (lpCh?.Identifier?.[0]) {
+    params.push({ name: (lpCh.Identifier[0] as IToken).image, type: 'Object' });
+  } else if (lpCh?.lambdaParametersWithBraces?.[0]) {
+    const pb = lpCh.lambdaParametersWithBraces[0] as CstNode;
+    const list = (pb.children as Record<string, CstNode[]>).lambdaParameterList?.[0];
+    const listCh = list?.children as Record<string, CstNode[]> | undefined;
+    if (listCh?.conciseLambdaParameterList?.[0]) {
+      const clp = listCh.conciseLambdaParameterList[0];
+      for (const item of (clp.children as Record<string, CstNode[]>).conciseLambdaParameter ?? []) {
+        const id = (item.children as Record<string, IToken[]>).Identifier?.[0]?.image;
+        if (id) params.push({ name: id, type: 'Object' });
+      }
+    } else if (listCh?.normalLambdaParameterList?.[0]) {
+      const nlp = listCh.normalLambdaParameterList[0];
+      for (const item of (nlp.children as Record<string, CstNode[]>).normalLambdaParameter ?? []) {
+        const reg = (item.children as Record<string, CstNode[]>).regularLambdaParameter?.[0];
+        if (reg) {
+          const rCh = reg.children as Record<string, CstNode[]>;
+          const pType = rCh.lambdaParameterType?.[0]
+            ? extractTypeString((rCh.lambdaParameterType[0].children as Record<string, CstNode[]>).unannType?.[0] ?? rCh.lambdaParameterType[0])
+            : 'Object';
+          const id = (rCh.variableDeclaratorId?.[0]?.children as Record<string, IToken[]> | undefined)?.Identifier?.[0]?.image;
+          if (id) params.push({ name: id, type: pType });
+        }
+      }
+    }
+  }
+
+  const lb = ch.lambdaBody?.[0];
+  const lbCh = lb?.children as Record<string, CstNode[]> | undefined;
+  if (lbCh?.expression?.[0]) {
+    return { kind: 'lambda', params, exprBody: lowerExpression(lbCh.expression[0]), line };
+  }
+  if (lbCh?.block?.[0]) {
+    const blk = lowerBlock(lbCh.block[0]);
+    return { kind: 'lambda', params, blockBody: blk.kind === 'block' ? blk.stmts : [], line };
+  }
+  return { kind: 'lambda', params, blockBody: [], line };
+}
+
 export function lowerExpression(node: CstNode): ExprIR {
   const ch = node.children as Record<string, CstNode[]>;
   if (ch.conditionalExpression?.[0]) {
     return lowerConditionalExpression(ch.conditionalExpression[0]);
+  }
+  if (ch.lambdaExpression?.[0]) {
+    return lowerLambdaExpression(ch.lambdaExpression[0]);
   }
   return { kind: 'literal', valueType: 'null', raw: 'null', line: getLine(node) };
 }
@@ -935,6 +1018,11 @@ function lowerClassDeclaration(normalClass: CstNode): ClassIR {
   };
 
   const classBody = ch.classBody[0] as CstNode;
+  lowerClassBodyInto(classBody, classIR);
+  return classIR;
+}
+
+function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
   const bodyDecls = ((classBody.children as Record<string, CstNode[]>).classBodyDeclaration ?? []) as CstNode[];
 
   for (const decl of bodyDecls) {
@@ -1057,8 +1145,6 @@ function lowerClassDeclaration(normalClass: CstNode): ClassIR {
       }
     }
   }
-
-  return classIR;
 }
 
 function lowerEnumDeclaration(enumDecl: CstNode): ClassIR {
@@ -1092,7 +1178,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
   const ifaceName = (typeId.children as Record<string, IToken[]>).Identifier[0].image;
 
   const interfaces: string[] = [];
-  const extNode = ch.extendsInterfaces?.[0] as CstNode | undefined;
+  const extNode = (ch.interfaceExtends?.[0] ?? ch.extendsInterfaces?.[0]) as CstNode | undefined;
   if (extNode) {
     const itl = (extNode.children as Record<string, CstNode[]>).interfaceTypeList?.[0];
     const iTypes = (itl?.children as Record<string, CstNode[]> | undefined)?.interfaceType ?? [];
@@ -1138,6 +1224,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
       const mods = imdCh.interfaceMethodModifier ?? [];
       const isStatic = mods.some((md) => Boolean((md.children as Record<string, IToken[]>).Static));
       const isDefault = mods.some((md) => Boolean((md.children as Record<string, IToken[]>).Default));
+      const isPrivate = mods.some((md) => Boolean((md.children as Record<string, IToken[]>).Private));
       const header = imdCh.methodHeader[0];
       const hch = header.children as Record<string, CstNode[]>;
       const returnType = extractTypeString(hch.result[0]);
@@ -1147,6 +1234,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
       const params = lowerFormalParameters(dch2.formalParameterList?.[0] as CstNode | undefined);
       const mbody = imdCh.methodBody[0];
       const mbCh = mbody.children as Record<string, CstNode[]>;
+      const hasBlock = Boolean(mbCh.block?.[0]);
       const blockStmt = mbCh.block?.[0] ? lowerBlock(mbCh.block[0]) : { kind: 'block' as const, stmts: [], line: getLine(imd) };
       const body = blockStmt.kind === 'block' ? blockStmt.stmts : [];
 
@@ -1155,7 +1243,7 @@ function lowerInterfaceDeclaration(normalIface: CstNode): ClassIR {
         name,
         returnType,
         isStatic,
-        isAbstract: !isDefault && !isStatic,
+        isAbstract: !isDefault && !isStatic && !isPrivate && !hasBlock,
         isDefault,
         params,
         body,
@@ -1189,6 +1277,7 @@ export function buildDefaultArgForType(typeStr: string): string {
 
 export function compileJavaSource(source: string): ProgramIR {
   const classes: Record<string, ClassIR> = Object.create(null);
+  currentAnonRegistry = [];
   let detectedEntryMode: 'main' | 'standalone' = 'main';
   let cst: CstNode;
 
@@ -1236,6 +1325,11 @@ export function compileJavaSource(source: string): ProgramIR {
       classes[iface.name] = iface;
     }
   }
+
+  for (const anonCls of currentAnonRegistry) {
+    classes[anonCls.name] = anonCls;
+  }
+  currentAnonRegistry = [];
 
   if (Object.keys(classes).length === 0) {
     // Try wrapping as standalone methods inside Main

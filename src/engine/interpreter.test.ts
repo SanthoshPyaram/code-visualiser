@@ -336,6 +336,112 @@ public class Main {
     expect(res2.consoleOutput).toContain('level=HIGH|sum=60|caught=bad-arg');
   });
 
+  it('supports all Java interface patterns: extends, multiple implements, default/static/private/constants, super-interface calls, anonymous classes & lambdas', () => {
+    const ifaceCode = `interface BaseA {
+  int LIMIT = 50;
+  default String greet() { return "BaseA"; }
+  static String helper() { return "StaticHelper"; }
+}
+
+interface BaseB {
+  default String greet() { return "BaseB"; }
+}
+
+interface ExtendedIface extends BaseA, BaseB {
+  int compute(int a, int b);
+  private int doubleVal(int x) { return x * 2; }
+  default int computeDoubled(int x) { return doubleVal(x); }
+}
+
+class Impl implements ExtendedIface {
+  @Override
+  public String greet() {
+    return BaseA.super.greet() + "+" + BaseB.super.greet() + "|LIMIT=" + LIMIT;
+  }
+
+  @Override
+  public int compute(int a, int b) {
+    return a + b;
+  }
+}
+
+interface Transformer {
+  int apply(int x);
+}
+
+public class Main {
+  public static void main(String[] args) {
+    ExtendedIface obj = new Impl();
+    System.out.println("greet=" + obj.greet());
+    System.out.println("compute=" + obj.compute(3, 4) + "|doubled=" + obj.computeDoubled(6));
+    System.out.println("static=" + BaseA.helper() + "|inst=" + (obj instanceof BaseA));
+
+    // Anonymous class implementing interface
+    Transformer anon = new Transformer() {
+      @Override
+      public int apply(int x) { return x + 100; }
+    };
+    System.out.println("anon=" + anon.apply(5));
+
+    // Lambda + closure capture
+    int factor = 3;
+    Transformer lam = x -> x * factor;
+    System.out.println("lambda=" + lam.apply(7));
+
+    // Comparator lambdas on Arrays, Collections, PriorityQueue
+    int[][] intervals = {{5, 9}, {1, 3}, {2, 4}};
+    Arrays.sort(intervals, (a, b) -> Integer.compare(a[0], b[0]));
+    System.out.println("sorted0=" + intervals[0][0] + "," + intervals[1][0]);
+
+    PriorityQueue<Integer> maxPQ = new PriorityQueue<>((a, b) -> b - a);
+    maxPQ.offer(10); maxPQ.offer(40); maxPQ.offer(25);
+    System.out.println("maxPQ=" + maxPQ.poll());
+  }
+}`;
+    const res = executeJavaProgram(ifaceCode, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput).toContain('greet=BaseA+BaseB|LIMIT=50');
+    expect(res.consoleOutput).toContain('compute=7|doubled=12');
+    expect(res.consoleOutput).toContain('static=StaticHelper|inst=true');
+    expect(res.consoleOutput).toContain('anon=105');
+    expect(res.consoleOutput).toContain('lambda=21');
+    expect(res.consoleOutput).toContain('sorted0=1,2');
+    expect(res.consoleOutput).toContain('maxPQ=40');
+  });
+
+  it('supports enum switch statements, String.format, Double/Boolean wrappers, and abstract anonymous classes', () => {
+    const code = `enum Mode { FAST, SAFE }
+
+abstract class Worker {
+  String id;
+  Worker(String id) { this.id = id; }
+  abstract String work();
+}
+
+public class Main {
+  public static void main(String[] args) {
+    Mode m = Mode.FAST;
+    String tag = "";
+    switch (m) {
+      case FAST: tag = "Turbo"; break;
+      case SAFE: tag = "Guard"; break;
+    }
+    Worker w = new Worker("W1") {
+      @Override
+      String work() { return id + ":" + tag; }
+    };
+    double pi = Double.parseDouble("3.5");
+    boolean ok = Boolean.parseBoolean("true");
+    System.out.println(String.format("%s|%s|%s", w.work(), pi, ok));
+  }
+}`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput).toContain('W1:Turbo|3.5|true');
+  });
+
   it('compiles and executes all 216 built-in problems in visual mode without errors', () => {
     const failures: Array<{ id: string; title: string; errors: unknown; stackOverflow: boolean; output: string }> = [];
     for (const p of PROBLEMS_DATABASE) {
