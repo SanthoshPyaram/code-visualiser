@@ -1,0 +1,398 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { PROBLEMS_DATABASE } from './data/problemsDatabase';
+import { buildDefaultArgForType, compileJavaSource, detectUsesInput } from './engine/javaAst';
+import { executeJavaProgram } from './engine/javaInterpreter';
+import type { CompileRunResult, ExecutionMode, RecursionProblem } from './types/visualizer';
+import { TopBar, type ActivePage, type WorkspaceKind } from './components/TopBar';
+import { CodeEditorPanel, type ThemeMode } from './components/CodeEditorPanel';
+import { CallStackPanel } from './components/CallStackPanel';
+import { RightVisualizerPanel } from './components/RightVisualizerPanel';
+import { BottomControlBar } from './components/BottomControlBar';
+import { ProblemLibraryPage } from './components/ProblemLibraryPage';
+import { OwnCodeCompilerPage } from './components/OwnCodeCompilerPage';
+import { RecursionChatbotPage } from './components/RecursionChatbotPage';
+import { PlacementStudio } from './components/placement/PlacementStudio';
+import {
+  loadDirHandleFromIdb,
+  pickLocalDirectory,
+  saveDirHandleToIdb,
+  saveJavaCodeToChosenFolder,
+  suggestJavaFileName,
+  supportsDirectoryPicker,
+  type DirHandle,
+  type SaveCodeResult,
+} from './utils/fileSystemVault';
+
+const INITIAL_PROBLEM =
+  PROBLEMS_DATABASE.find((p) => p.id === 'm1-p4') ?? PROBLEMS_DATABASE[0];
+
+export function App() {
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [workspace, setWorkspace] = useState<WorkspaceKind>('visualizer');
+  const [activePage, setActivePage] = useState<ActivePage>('studio');
+  const [previousPage, setPreviousPage] = useState<ActivePage>('studio');
+
+  const [code, setCode] = useState<string>(INITIAL_PROBLEM.code);
+  const [activeProblem, setActiveProblem] = useState<RecursionProblem | undefined>(
+    INITIAL_PROBLEM
+  );
+  const [mode, setMode] = useState<ExecutionMode>('visual');
+  const [maxDepth, setMaxDepth] = useState<number>(30);
+  const [standaloneCall, setStandaloneCall] = useState<string>('fact(4)');
+  const [stdinInput, setStdinInput] = useState<string>('4');
+  const [runKey, setRunKey] = useState<number>(1);
+  const [result, setResult] = useState<CompileRunResult | null>(() =>
+    executeJavaProgram(INITIAL_PROBLEM.code, { mode: 'visual', maxDepth: 30, stdinInput: '4' })
+  );
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<number>(1);
+  const [ownCodeDir, setOwnCodeDir] = useState<DirHandle | null>(null);
+
+  useEffect(() => {
+    void loadDirHandleFromIdb('own-java-code-folder').then((saved) => {
+      if (saved) setOwnCodeDir(saved);
+    });
+  }, []);
+
+  const handleChooseOwnCodeFolder = useCallback(async (): Promise<DirHandle | null> => {
+    const picked = await pickLocalDirectory();
+    if (picked) {
+      setOwnCodeDir(picked);
+      await saveDirHandleToIdb('own-java-code-folder', picked);
+    }
+    return picked;
+  }, []);
+
+  const handleSaveCodeToChosenFolder = useCallback(
+    async (targetCode: string, customFileName?: string): Promise<SaveCodeResult> => {
+      let activeDir = ownCodeDir;
+      if (!activeDir && supportsDirectoryPicker()) {
+        const picked = await pickLocalDirectory();
+        if (picked) {
+          activeDir = picked;
+          setOwnCodeDir(picked);
+          await saveDirHandleToIdb('own-java-code-folder', picked);
+        }
+      }
+      const fname = customFileName?.trim() || suggestJavaFileName(targetCode);
+      return saveJavaCodeToChosenFolder(activeDir, fname, targetCode);
+    },
+    [ownCodeDir]
+  );
+
+  const astPreview = useMemo(() => compileJavaSource(code), [code]);
+  const usesInput = useMemo(() => detectUsesInput(code), [code]);
+
+  useEffect(() => {
+    if (astPreview.detectedEntryMode === 'standalone' && astPreview.standaloneSignature) {
+      const sig = astPreview.standaloneSignature;
+      if (!standaloneCall.trim().startsWith(`${sig.methodName}(`)) {
+        const defaultArgs = sig.params.map((p) => buildDefaultArgForType(p.type)).join(', ');
+        setStandaloneCall(`${sig.methodName}(${defaultArgs})`);
+      }
+    }
+  }, [astPreview, standaloneCall]);
+
+  const navigateTo = useCallback(
+    (nextPage: ActivePage) => {
+      setIsPlaying(false);
+      setWorkspace('visualizer');
+      if (nextPage !== activePage) {
+        setPreviousPage(activePage);
+        setActivePage(nextPage);
+      }
+    },
+    [activePage]
+  );
+
+  const runCompilation = useCallback(
+    (
+      targetCode: string,
+      targetMode: ExecutionMode,
+      targetDepth: number,
+      targetCall: string,
+      targetStdin: string
+    ) => {
+      setIsPlaying(false);
+      const res = executeJavaProgram(targetCode, {
+        mode: targetMode,
+        maxDepth: targetDepth,
+        standaloneCall: targetCall,
+        stdinInput: targetStdin,
+      });
+      setResult(res);
+      setCurrentStepIndex(0);
+      setRunKey((k) => k + 1);
+    },
+    []
+  );
+
+  const handleCompileAndRun = useCallback(() => {
+    runCompilation(code, mode, maxDepth, standaloneCall, stdinInput);
+  }, [code, mode, maxDepth, standaloneCall, stdinInput, runCompilation]);
+
+  const handleModeChange = (newMode: ExecutionMode) => {
+    setMode(newMode);
+    runCompilation(code, newMode, maxDepth, standaloneCall, stdinInput);
+  };
+
+  const handleSelectProblem = (problem: RecursionProblem) => {
+    setActiveProblem(problem);
+    setCode(problem.code);
+    setWorkspace('visualizer');
+    setActivePage('studio');
+    setMode('visual');
+    runCompilation(problem.code, 'visual', maxDepth, standaloneCall, stdinInput);
+  };
+
+  const handleVisualizeOwnCode = (
+    customCode: string,
+    customStdin: string,
+    customCall: string
+  ) => {
+    setActiveProblem(undefined);
+    setCode(customCode);
+    setStdinInput(customStdin);
+    setStandaloneCall(customCall);
+    setMode('visual');
+    setWorkspace('visualizer');
+    setActivePage('studio');
+    runCompilation(customCode, 'visual', maxDepth, customCall, customStdin);
+  };
+
+  const handleSendFromPlacementToVisualizer = (customCode: string, customStdin: string) => {
+    setActiveProblem(undefined);
+    setCode(customCode);
+    setStdinInput(customStdin);
+    setMode('visual');
+    setWorkspace('visualizer');
+    setActivePage('studio');
+    runCompilation(customCode, 'visual', maxDepth, standaloneCall, customStdin);
+  };
+
+  const handleCodeChange = (newCode: string) => {
+    setCode(newCode);
+    if (activeProblem && newCode !== activeProblem.code) {
+      setActiveProblem(undefined);
+    }
+  };
+
+  const steps = result?.steps ?? [];
+  const currentStep = mode === 'visual' ? steps[currentStepIndex] : undefined;
+
+  useEffect(() => {
+    if (
+      !isPlaying ||
+      mode !== 'visual' ||
+      steps.length === 0 ||
+      workspace !== 'visualizer' ||
+      activePage !== 'studio'
+    ) {
+      return;
+    }
+    const intervalMs = Math.max(90, Math.round(650 / speed));
+    const timer = window.setInterval(() => {
+      setCurrentStepIndex((prev) => {
+        if (prev >= steps.length - 1) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, mode, speed, steps.length, workspace, activePage]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const isEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        (e.target as HTMLElement)?.closest('.cm-editor');
+      if (
+        isEditable ||
+        mode !== 'visual' ||
+        steps.length === 0 ||
+        workspace !== 'visualizer' ||
+        activePage !== 'studio'
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentStepIndex((i) => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, steps.length, workspace, activePage]);
+
+  const isLight = theme === 'light';
+
+  return (
+    <div
+      className={`h-screen w-screen flex flex-col overflow-hidden ${
+        isLight
+          ? 'theme-light bg-[#F8FAFC] text-[#0F172A]'
+          : 'theme-dark bg-[#0B1120] text-slate-100'
+      }`}
+    >
+      {/* Top Navigation & Workspace Switcher */}
+      <TopBar
+        workspace={workspace}
+        onWorkspaceChange={(ws) => {
+          setIsPlaying(false);
+          setWorkspace(ws);
+        }}
+        activePage={activePage}
+        onPageChange={navigateTo}
+        mode={mode}
+        onModeChange={handleModeChange}
+        maxDepth={maxDepth}
+        onMaxDepthChange={setMaxDepth}
+        onCompileAndRun={handleCompileAndRun}
+        totalProblems={PROBLEMS_DATABASE.length}
+        activeProblemTitle={activeProblem?.title}
+        detectedEntryMode={astPreview.detectedEntryMode}
+        standaloneCall={standaloneCall}
+        onStandaloneCallChange={setStandaloneCall}
+        standaloneSignature={astPreview.standaloneSignature}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+      />
+
+      {/* ==================== WORKSPACE A: RECURSION VISUALIZER ==================== */}
+      {workspace === 'visualizer' && (
+        <>
+          {activePage === 'studio' && (
+            <>
+              <main className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+                <section className="lg:col-span-4 min-h-0 h-full">
+                  <CodeEditorPanel
+                    code={code}
+                    onChange={handleCodeChange}
+                    activeLine={currentStep?.line}
+                    highlightType={currentStep?.highlightType}
+                    inlineVars={currentStep?.inlineVars}
+                    isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
+                    errors={result?.errors ?? []}
+                    detectedEntryMode={astPreview.detectedEntryMode}
+                    theme={theme}
+                    usesInput={usesInput}
+                    stdinInput={stdinInput}
+                    onStdinChange={setStdinInput}
+                    saveFolderName={ownCodeDir?.name}
+                    onChooseSaveFolder={handleChooseOwnCodeFolder}
+                    onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+                  />
+                </section>
+
+                <section className="lg:col-span-3 min-h-0 h-full">
+                  <CallStackPanel
+                    callStack={currentStep?.callStack ?? []}
+                    returnFlight={currentStep?.returnFlight}
+                    maxDepthLimit={maxDepth}
+                    theme={theme}
+                  />
+                </section>
+
+                <section className="lg:col-span-5 min-h-0 h-full">
+                  <RightVisualizerPanel
+                    steps={steps}
+                    currentStepIndex={currentStepIndex}
+                    onJumpToStep={(idx) => {
+                      setIsPlaying(false);
+                      setCurrentStepIndex(idx);
+                    }}
+                    theme={theme}
+                    runKey={runKey}
+                  />
+                </section>
+              </main>
+
+              <footer className="px-3 pb-3 shrink-0">
+                <BottomControlBar
+                  mode={mode}
+                  result={result}
+                  currentStepIndex={currentStepIndex}
+                  isPlaying={isPlaying}
+                  speed={speed}
+                  onCompileAndRun={handleCompileAndRun}
+                  onStepBack={() => {
+                    setIsPlaying(false);
+                    setCurrentStepIndex((i) => Math.max(0, i - 1));
+                  }}
+                  onStepForward={() => {
+                    setIsPlaying(false);
+                    setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
+                  }}
+                  onTogglePlay={() => setIsPlaying((p) => !p)}
+                  onReset={() => {
+                    setIsPlaying(false);
+                    setCurrentStepIndex(0);
+                  }}
+                  onScrub={(idx) => {
+                    setIsPlaying(false);
+                    setCurrentStepIndex(idx);
+                  }}
+                  onSpeedChange={setSpeed}
+                  theme={theme}
+                />
+              </footer>
+            </>
+          )}
+
+          {activePage === 'own-code' && (
+            <OwnCodeCompilerPage
+              theme={theme}
+              maxDepth={maxDepth}
+              onBack={() => setActivePage('studio')}
+              onVisualizeInStudio={handleVisualizeOwnCode}
+              saveFolderName={ownCodeDir?.name}
+              onChooseSaveFolder={handleChooseOwnCodeFolder}
+              onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+            />
+          )}
+
+          {activePage === 'library' && (
+            <ProblemLibraryPage
+              onSelectProblem={handleSelectProblem}
+              onBack={() => setActivePage('studio')}
+              activeProblemId={activeProblem?.id}
+              theme={theme}
+            />
+          )}
+
+          {activePage === 'chatbot' && (
+            <RecursionChatbotPage
+              onBack={() => setActivePage(previousPage !== 'chatbot' ? previousPage : 'studio')}
+              onClose={() => setActivePage('studio')}
+              code={code}
+              result={result}
+              currentStep={currentStep}
+              onSelectProblem={handleSelectProblem}
+              theme={theme}
+            />
+          )}
+        </>
+      )}
+
+      {/* ==================== WORKSPACE B: 100-DAY PLACEMENT STUDIO ==================== */}
+      {workspace === 'placement' && (
+        <PlacementStudio
+          theme={theme}
+          onSendCodeToVisualizer={handleSendFromPlacementToVisualizer}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

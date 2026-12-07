@@ -1,0 +1,355 @@
+import { describe, it, expect } from 'vitest';
+import { executeJavaProgram } from './javaInterpreter';
+import { PROBLEMS_DATABASE, MODULE_LIST } from '../data/problemsDatabase';
+import { detectRecommendedVisualizerTab } from '../components/RightVisualizerPanel';
+import { generateChatbotReply } from './chatbotAdvisor';
+
+describe('Java Recursion Studio Engine', () => {
+  it('contains 216+ categorized problems across 12 modules with unique IDs', () => {
+    expect(PROBLEMS_DATABASE.length).toBeGreaterThanOrEqual(216);
+    expect(MODULE_LIST.length).toBe(12);
+    const ids = new Set(PROBLEMS_DATABASE.map((p) => p.id));
+    expect(ids.size).toBe(PROBLEMS_DATABASE.length);
+  });
+
+  it('compiles and executes standalone method snippets without a class wrapper', () => {
+    const code = `public static int fact(int n) {
+  if (n <= 1) return 1;
+  return n * fact(n - 1);
+}`;
+    const res = executeJavaProgram(code, {
+      mode: 'visual',
+      standaloneCall: 'fact(4)',
+    });
+    expect(res.success).toBe(true);
+    expect(res.detectedEntryMode).toBe('standalone');
+    expect(res.standaloneSignature?.methodName).toBe('fact');
+    expect(res.consoleOutput).toContain('24');
+    expect(res.steps.length).toBeGreaterThan(5);
+    expect(res.steps.some((s) => s.highlightType === 'base-case')).toBe(true);
+    expect(res.steps.some((s) => s.highlightType === 'return' && s.returnFlight !== undefined)).toBe(true);
+  });
+
+  it('catches syntax errors with exact line numbers', () => {
+    const badCode = `public class Main {
+  public static void main(String[] args) {
+    int x = ;
+  }
+}`;
+    const res = executeJavaProgram(badCode, { mode: 'fast' });
+    expect(res.success).toBe(false);
+    expect(res.errors.length).toBeGreaterThan(0);
+    expect(res.errors[0].line).toBe(3);
+  });
+
+  it('catches infinite recursion with max depth guard and explains StackOverflowError', () => {
+    const infCode = `public class Main {
+  static int loop(int n) {
+    return loop(n - 1);
+  }
+  public static void main(String[] args) {
+    loop(5);
+  }
+}`;
+    const res = executeJavaProgram(infCode, { mode: 'visual', maxDepth: 15 });
+    expect(res.stackOverflow).toBe(true);
+    expect(res.stackOverflowReason).toContain('StackOverflowError');
+    expect(res.maxDepth).toBeGreaterThanOrEqual(15);
+  });
+
+  it('verifies exact outputs for classic recursion benchmarks', () => {
+    const check = (id: string, expectedSubstring: string) => {
+      const prob = PROBLEMS_DATABASE.find((p) => p.id === id);
+      expect(prob).toBeDefined();
+      const res = executeJavaProgram(prob!.code, { mode: 'visual', maxDepth: 45, maxSteps: 1800 });
+      expect(res.success).toBe(true);
+      expect(res.consoleOutput).toContain(expectedSubstring);
+    };
+
+    check('m1-p4', '24');         // Factorial(4)
+    check('m1-p8', '729');        // Fast Power 3^6
+    check('m3-p7', '[1, 2, 4, 5, 8]'); // Merge Sort
+    check('m4-p14', 'accaccacc'); // Decode String
+    check('m5-p12', '[[2, 2, 2], [3, 3], [6]]'); // Combination Sum I
+    check('m7-p5', 'DDRDRR');     // Rat in a Maze
+    check('m8-p1', 'true');       // N-Queens
+    check('m8-p3', 'true');       // Sudoku
+    check('m9-p2', '3 2 1');      // Reverse Linked List
+    check('m10-p6', '35');        // 0/1 Knapsack
+  });
+
+  it('supports Scanner(System.in) user input and reports missing input clearly', () => {
+    const code = `import java.util.Scanner;
+public class Main {
+  static int fact(int n) {
+    if (n <= 1) return 1;
+    return n * fact(n - 1);
+  }
+  public static void main(String[] args) {
+    Scanner sc = new Scanner(System.in);
+    int n = sc.nextInt();
+    System.out.println("Fact=" + fact(n));
+  }
+}`;
+    const resOk = executeJavaProgram(code, { mode: 'visual', stdinInput: '5' });
+    expect(resOk.success).toBe(true);
+    expect(resOk.consoleOutput).toContain('Fact=120');
+
+    const resMissing = executeJavaProgram(code, { mode: 'visual', stdinInput: '' });
+    expect(resMissing.success).toBe(false);
+    expect(resMissing.errors[0].message).toContain('Program Input (stdin)');
+  });
+
+  it('extracts Graphs and Binary Trees for visual rendering', () => {
+    const graphProb = PROBLEMS_DATABASE.find((p) => p.id === 'm8-p4')!;
+    const gRes = executeJavaProgram(graphProb.code, { mode: 'visual' });
+    expect(gRes.success).toBe(true);
+    expect(gRes.steps.some((s) => s.dataStructures.graphs.length > 0)).toBe(true);
+
+    const treeProb = PROBLEMS_DATABASE.find((p) => p.id === 'm9-p11')!;
+    const tRes = executeJavaProgram(treeProb.code, { mode: 'visual' });
+    expect(tRes.success).toBe(true);
+    expect(tRes.steps.some((s) => s.dataStructures.binaryTrees.length > 0)).toBe(true);
+  });
+
+  it('auto-selects Matrix, Array, Tree, Graph, or Recursion Tree visualizer tab accurately', () => {
+    const matrixRes = executeJavaProgram(PROBLEMS_DATABASE.find((p) => p.id === 'm7-p5')!.code, { mode: 'visual' });
+    expect(detectRecommendedVisualizerTab(matrixRes.steps).tab).toBe('structures');
+    expect(detectRecommendedVisualizerTab(matrixRes.steps).reason).toBe('2D Matrix');
+
+    const treeRes = executeJavaProgram(PROBLEMS_DATABASE.find((p) => p.id === 'm9-p11')!.code, { mode: 'visual' });
+    expect(detectRecommendedVisualizerTab(treeRes.steps).tab).toBe('structures');
+    expect(detectRecommendedVisualizerTab(treeRes.steps).reason).toBe('Binary Tree');
+
+    const arrRes = executeJavaProgram(PROBLEMS_DATABASE.find((p) => p.id === 'm3-p7')!.code, { mode: 'visual' });
+    expect(detectRecommendedVisualizerTab(arrRes.steps).tab).toBe('structures');
+    expect(detectRecommendedVisualizerTab(arrRes.steps).reason).toBe('Array');
+
+    const graphRes = executeJavaProgram(PROBLEMS_DATABASE.find((p) => p.id === 'm8-p4')!.code, { mode: 'visual' });
+    expect(detectRecommendedVisualizerTab(graphRes.steps).tab).toBe('structures');
+    expect(detectRecommendedVisualizerTab(graphRes.steps).reason).toBe('Graph');
+
+    const factRes = executeJavaProgram(PROBLEMS_DATABASE.find((p) => p.id === 'm1-p4')!.code, { mode: 'visual' });
+    expect(detectRecommendedVisualizerTab(factRes.steps).tab).toBe('tree');
+  });
+
+  it('provides helpful chatbot replies for errors, steps, and problem search', () => {
+    const prob = PROBLEMS_DATABASE.find((p) => p.id === 'm1-p4')!;
+    const res = executeJavaProgram(prob.code, { mode: 'visual' });
+
+    const stepReply = generateChatbotReply('What happens at this step?', {
+      code: prob.code,
+      result: res,
+      currentStep: res.steps[0],
+    });
+    expect(stepReply.text).toContain('Step 1');
+
+    const searchReply = generateChatbotReply('Find N-Queens problem', {
+      code: prob.code,
+      result: res,
+    });
+    expect(searchReply.suggestedProblems && searchReply.suggestedProblems.length > 0).toBe(true);
+
+    const errRes = executeJavaProgram('public class Main { int x = ; }', { mode: 'fast' });
+    const errReply = generateChatbotReply('Why did it error?', {
+      code: 'public class Main { int x = ; }',
+      result: errRes,
+    });
+    expect(errReply.text).toContain('Line 1');
+  });
+
+  it('has no third-party trademark brand tags in problem titles or categories', () => {
+    const bad = PROBLEMS_DATABASE.filter(
+      (p) => /leetcode|geeksforgeeks/i.test(p.title + ' ' + p.category + ' ' + p.code)
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it('supports Java OOPs inheritance, super, polymorphism, interfaces, instanceof & Heap snapshots', () => {
+    const polyProb = PROBLEMS_DATABASE.find((p) => p.id === 'm11-p3')!;
+    const pRes = executeJavaProgram(polyProb.code, { mode: 'visual' });
+    expect(pRes.success).toBe(true);
+    expect(pRes.consoleOutput).toContain('Bruno makes a sound -> Woof!');
+    expect(pRes.steps.some((s) => s.dataStructures.classHierarchy.length >= 2)).toBe(true);
+    expect(pRes.steps.some((s) => s.dataStructures.heapObjects.length >= 1)).toBe(true);
+    expect(detectRecommendedVisualizerTab(pRes.steps).tab).toBe('structures');
+
+    const ifaceProb = PROBLEMS_DATABASE.find((p) => p.id === 'm11-p5')!;
+    const iRes = executeJavaProgram(ifaceProb.code, { mode: 'visual' });
+    expect(iRes.success).toBe(true);
+    expect(iRes.consoleOutput).toContain('Golden Eagle -> Aerial Glide max=4500');
+    expect(iRes.consoleOutput).toContain('instanceof Flyable=true, Bird=true');
+  });
+
+  it('supports String Pool vs Heap String, immutability tracking & StringBuilder buffer snapshots', () => {
+    const poolProb = PROBLEMS_DATABASE.find((p) => p.id === 'm12-p1')!;
+    const poolRes = executeJavaProgram(poolProb.code, { mode: 'visual' });
+    expect(poolRes.success).toBe(true);
+    expect(poolRes.consoleOutput).toContain('s1 == s2 (Pool): true');
+    expect(poolRes.consoleOutput).toContain('s1 == s3 (Heap): false');
+    expect(poolRes.consoleOutput).toContain('s1.equals(s3): true');
+    expect(detectRecommendedVisualizerTab(poolRes.steps).tab).toBe('structures');
+
+    const sbProb = PROBLEMS_DATABASE.find((p) => p.id === 'm12-p2')!;
+    const sbRes = executeJavaProgram(sbProb.code, { mode: 'visual' });
+    expect(sbRes.success).toBe(true);
+    expect(sbRes.consoleOutput).toContain('Immutable String: CODE21');
+    expect(sbRes.consoleOutput).toContain('Mutable StringBuilder: 12-edoM');
+    expect(sbRes.steps.some((s) => s.dataStructures.stringBuilders.length > 0)).toBe(true);
+    expect(sbRes.steps.some((s) => s.dataStructures.strings.some((st) => st.reassignedFrom !== undefined))).toBe(true);
+    expect(detectRecommendedVisualizerTab(sbRes.steps).tab).toBe('structures');
+  });
+
+  it('resolves same-arity overloaded methods and constructors by exact parameter types', () => {
+    const code = `import java.util.*;
+
+class MethodOverloading {
+  String tag;
+  MethodOverloading() { this.tag = "empty"; }
+  MethodOverloading(int x) { this.tag = "int:" + x; }
+  MethodOverloading(String s) { this.tag = "str:" + s; }
+
+  public void display() {
+    System.out.println("1st Method with empty parameters.");
+  }
+  public void display(int a) {
+    System.out.println("2nd Method with Int Datatype.");
+  }
+  public void display(String a) {
+    System.out.println("3rd Method with String Datatype.");
+  }
+  public void display(int a, int b) {
+    System.out.println("4th Method with 2 Int Datatypes.");
+  }
+  public void display(String a, String b) {
+    System.out.println("5th Method with 2 String Datatypes.");
+  }
+  public void display(String a, int b) {
+    System.out.println("6th Method with 1 String Datatype and 1 int datatype.");
+  }
+  public void display(int a, String b) {
+    System.out.println("7th Method with 1 int Datatype and 1 String datatype.");
+  }
+}
+
+public class Main {
+  public static void main(String[] args) {
+    MethodOverloading Ml = new MethodOverloading();
+    MethodOverloading MlInt = new MethodOverloading(42);
+    MethodOverloading MlStr = new MethodOverloading("Hi");
+    System.out.println(MlInt.tag + "|" + MlStr.tag);
+    Ml.display();
+    Ml.display(9);
+    Ml.display("Hello");
+    Ml.display("hello", "hello");
+    Ml.display(9, 7);
+    Ml.display("Hello", 3);
+    Ml.display(4, "Kioo");
+  }
+}`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput).toContain('int:42|str:Hi');
+    expect(res.consoleOutput).toContain('1st Method with empty parameters.');
+    expect(res.consoleOutput).toContain('2nd Method with Int Datatype.');
+    expect(res.consoleOutput).toContain('3rd Method with String Datatype.');
+    expect(res.consoleOutput).toContain('4th Method with 2 Int Datatypes.');
+    expect(res.consoleOutput).toContain('5th Method with 2 String Datatypes.');
+    expect(res.consoleOutput).toContain('6th Method with 1 String Datatype and 1 int datatype.');
+    expect(res.consoleOutput).toContain('7th Method with 1 int Datatype and 1 String datatype.');
+  });
+
+  it('handles @Override polymorphism, toString(), compile checks, super.field, try/catch, enums, and varargs', () => {
+    const oopOverrideCode = `class Parent {
+  int val = 10;
+  String title() { return "ParentTitle"; }
+  void introduce() {
+    System.out.println("Intro: " + title());
+  }
+  @Override
+  public String toString() {
+    return "Parent(val=" + val + ")";
+  }
+}
+
+class Child extends Parent {
+  int val = 99;
+
+  @Override
+  String title() {
+    return "ChildTitle";
+  }
+
+  @Override
+  public String toString() {
+    return "Child(this=" + this.val + ", super=" + super.val + ")";
+  }
+}
+
+public class Main {
+  public static void main(String[] args) {
+    Parent p = new Child();
+    p.introduce();
+    System.out.println(p);
+  }
+}`;
+    const res1 = executeJavaProgram(oopOverrideCode, { mode: 'visual' });
+    expect(res1.success).toBe(true);
+    expect(res1.consoleOutput).toContain('Intro: ChildTitle');
+    expect(res1.consoleOutput).toContain('Child(this=99, super=10)');
+
+    // Invalid @Override signature caught at compile time
+    const badOverrideCode = `class A { void show(int x) {} }
+class B extends A {
+  @Override void show(int x, int y) {}
+  public static void main(String[] args) {}
+}`;
+    const resBad = executeJavaProgram(badOverrideCode, { mode: 'fast' });
+    expect(resBad.success).toBe(false);
+    expect(resBad.errors[0].message).toContain('@Override error');
+
+    // try / catch / finally, enum, and varargs
+    const javaFeaturesCode = `enum Level { LOW, HIGH }
+
+public class Main {
+  static int sumAll(String label, int... nums) {
+    int total = 0;
+    for (int x : nums) total += x;
+    return total;
+  }
+
+  public static void main(String[] args) {
+    Level lv = Level.HIGH;
+    int s = sumAll("nums", 10, 20, 30);
+    String msg = "";
+    try {
+      throw new IllegalArgumentException("bad-arg");
+    } catch (IllegalArgumentException e) {
+      msg = e.getMessage();
+    } finally {
+      System.out.println("level=" + lv + "|sum=" + s + "|caught=" + msg);
+    }
+  }
+}`;
+    const res2 = executeJavaProgram(javaFeaturesCode, { mode: 'visual' });
+    expect(res2.success).toBe(true);
+    expect(res2.consoleOutput).toContain('level=HIGH|sum=60|caught=bad-arg');
+  });
+
+  it('compiles and executes all 216 built-in problems in visual mode without errors', () => {
+    const failures: Array<{ id: string; title: string; errors: unknown; stackOverflow: boolean; output: string }> = [];
+    for (const p of PROBLEMS_DATABASE) {
+      const res = executeJavaProgram(p.code, { mode: 'visual', maxDepth: 45, maxSteps: 1800 });
+      if (!res.success || res.errors.length > 0 || res.stackOverflow || res.steps.length === 0 || res.consoleOutput.trim().length === 0) {
+        failures.push({
+          id: p.id,
+          title: p.title,
+          errors: res.errors,
+          stackOverflow: res.stackOverflow,
+          output: res.consoleOutput,
+        });
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+});

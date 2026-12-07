@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  }
+}
+
+/* Custom scrollbars */
+.theme-light ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.theme-light ::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+.theme-light ::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+.theme-light ::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+.theme-dark ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.theme-dark ::-webkit-scrollbar-track {
+  background: #0F172A;
+}
+.theme-dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
+}
+.theme-dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* CodeMirror custom line highlights - Light Mode */
+.theme-light .cm-line-executing {
+  background: #FEF3C7 !important;
+  border-left: 3px solid #D97706;
+}
+.theme-light .cm-line-recursive-call {
+  background: #DBEAFE !important;
+  border-left: 3px solid #2563EB;
+}
+.theme-light .cm-line-base-case {
+  background: #D1FAE5 !important;
+  border-left: 3px solid #059669;
+}
+.theme-light .cm-line-return {
+  background: #F3E8FF !important;
+  border-left: 3px solid #9333EA;
+}
+.theme-light .cm-line-backtrack {
+  background: #FFE4E6 !important;
+  border-left: 3px solid #E11D48;
+}
+
+/* CodeMirror custom line highlights - Dark Mode */
+.theme-dark .cm-line-executing {
+  background: rgba(245, 158, 11, 0.18) !important;
+  border-left: 3px solid #F59E0B;
+}
+.theme-dark .cm-line-recursive-call {
+  background: rgba(59, 130, 246, 0.2) !important;
+  border-left: 3px solid #3B82F6;
+}
+.theme-dark .cm-line-base-case {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-left: 3px solid #10B981;
+}
+.theme-dark .cm-line-return {
+  background: rgba(168, 85, 247, 0.2) !important;
+  border-left: 3px solid #A855F7;
+}
+.theme-dark .cm-line-backtrack {
+  background: rgba(239, 68, 68, 0.2) !important;
+  border-left: 3px solid #EF4444;
+}
