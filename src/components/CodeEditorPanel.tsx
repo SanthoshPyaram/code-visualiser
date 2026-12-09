@@ -148,22 +148,22 @@ export const studioLightEditorTheme = EditorView.theme(
   {
     '&': {
       backgroundColor: '#FFFFFF',
-      color: '#18181B',
+      color: '#0F172A',
       height: '100%',
       fontSize: '13.5px',
       fontFamily: "'JetBrains Mono', monospace",
     },
     '.cm-content': {
-      caretColor: '#0F766E',
+      caretColor: '#2563EB',
       padding: '10px 0',
     },
     '.cm-line': {
-      color: '#18181B',
+      color: '#0F172A',
     },
     '.cm-gutters': {
-      backgroundColor: '#FAF9F6',
-      color: '#71717A',
-      borderRight: '1px solid #E5E2DC',
+      backgroundColor: '#F7FAFF',
+      color: '#64748B',
+      borderRight: '1px solid #DCE5F5',
       minWidth: '44px',
     },
     '.cm-activeLineGutter': {
@@ -172,10 +172,10 @@ export const studioLightEditorTheme = EditorView.theme(
       fontWeight: '700',
     },
     '.cm-activeLine': {
-      backgroundColor: '#FAF9F6',
+      backgroundColor: '#F4F7FE',
     },
     '.cm-selectionBackground, ::selection': {
-      backgroundColor: '#CCFBF1 !important',
+      backgroundColor: '#BFDBFE !important',
     },
     '.cm-scroller': {
       overflow: 'auto',
@@ -189,29 +189,29 @@ export const studioLightEditorTheme = EditorView.theme(
 export const studioDarkEditorTheme = EditorView.theme(
   {
     '&': {
-      backgroundColor: '#0F1217',
-      color: '#E4E7EC',
+      backgroundColor: '#0A101E',
+      color: '#E2E8F0',
       height: '100%',
       fontSize: '13.5px',
       fontFamily: "'JetBrains Mono', monospace",
     },
     '.cm-content': {
-      caretColor: '#F59E0B',
+      caretColor: '#FBBF24',
       padding: '10px 0',
     },
     '.cm-gutters': {
-      backgroundColor: '#13161B',
-      color: '#6B7280',
-      borderRight: '1px solid #262B36',
+      backgroundColor: '#0F172A',
+      color: '#64748B',
+      borderRight: '1px solid #1E2B45',
       minWidth: '44px',
     },
     '.cm-activeLineGutter': {
-      backgroundColor: '#1A1E26',
-      color: '#F59E0B',
+      backgroundColor: '#16213B',
+      color: '#FBBF24',
       fontWeight: '700',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(26, 30, 38, 0.55)',
+      backgroundColor: 'rgba(30, 43, 69, 0.4)',
     },
     '.cm-scroller': {
       overflow: 'auto',
@@ -305,21 +305,21 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
     <div
       className={`flex flex-col h-full rounded-xl overflow-hidden border ${
         isLight
-          ? 'bg-white border-[#E5E2DC] shadow-2xs'
-          : 'bg-[#13161B] border-[#262B36] shadow-sm'
+          ? 'bg-white border-[#DCE5F5] shadow-sm'
+          : 'bg-[#0F172A] border-[#1E2B45] shadow-md'
       }`}
     >
       {/* Header */}
       <div
         className={`flex items-center justify-between px-3 py-2 border-b shrink-0 ${
-          isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+          isLight ? 'bg-[#F7FAFF] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
         }`}
       >
         <div className="flex items-center gap-2">
-          <Code2 className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
+          <Code2 className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`} />
           <span
             className={`text-xs font-bold tracking-wide uppercase ${
-              isLight ? 'text-zinc-800' : 'text-zinc-200'
+              isLight ? 'text-slate-800' : 'text-slate-200'
             }`}
           >
             Java Editor
@@ -328,10 +328,10 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
             className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
               detectedEntryMode === 'main'
                 ? isLight
-                  ? 'bg-teal-50 text-teal-800 border-teal-200'
-                  : 'bg-teal-500/15 text-teal-300 border-teal-400/35'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
                 : isLight
-                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
                 : 'bg-sky-500/15 text-sky-300 border-sky-400/35'
             }`}
           >
@@ -347,11 +347,11 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
                 className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border transition cursor-pointer ${
                   saveFolderName
                     ? isLight
-                      ? 'bg-teal-50 text-teal-800 border-teal-300'
-                      : 'bg-teal-500/15 text-teal-300 border-teal-500/40'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                     : isLight
-                    ? 'bg-white text-zinc-600 border-[#E5E2DC] hover:bg-zinc-100'
-                    : 'bg-[#1A1E26] text-zinc-300 border-[#2C323F] hover:bg-[#222732]'
+                    ? 'bg-white text-slate-600 border-[#DCE5F5] hover:bg-blue-50'
+                    : 'bg-[#131E36] text-slate-300 border-[#293A5C] hover:bg-[#1B2B4B]'
                 }`}
                 title={saveFolderName ? `Saving into folder "${saveFolderName}" (click to change)` : 'Choose a local folder on your system'}
               >
@@ -360,7 +360,7 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
               </button>
               <button
                 onClick={() => void handleQuickSave()}
-                className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 transition cursor-pointer"
+                className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer"
                 title="Save current Java code into your chosen folder"
               >
                 {savedNotice ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
@@ -374,11 +374,11 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
             className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border transition cursor-pointer ${
               usesInput
                 ? isLight
-                  ? 'bg-sky-100 text-sky-800 border-sky-300'
+                  ? 'bg-blue-100 text-blue-800 border-blue-300'
                   : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                 : isLight
-                ? 'bg-white text-zinc-600 border-[#E5E2DC] hover:bg-zinc-100'
-                : 'bg-[#1A1E26] text-zinc-300 border-[#2C323F] hover:bg-[#222732]'
+                ? 'bg-white text-slate-600 border-[#DCE5F5] hover:bg-blue-50'
+                : 'bg-[#131E36] text-slate-300 border-[#293A5C] hover:bg-[#1B2B4B]'
             }`}
             title="Provide custom stdin input for Scanner(System.in)"
           >
@@ -485,18 +485,18 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
       <div
         className={`px-3 py-1.5 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium shrink-0 ${
           isLight
-            ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
-            : 'bg-[#13161B] border-[#262B36] text-zinc-400'
+            ? 'bg-[#F7FAFF] border-[#DCE5F5] text-slate-600'
+            : 'bg-[#0B1120] border-[#1E2B45] text-slate-400'
         }`}
       >
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Executing
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" /> Call
+          <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" /> Call
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-teal-500 inline-block" /> Base Case
+          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Base Case
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-violet-500 inline-block" /> Return

@@ -129,45 +129,45 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
     `flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer ${
       active
         ? isLight
-          ? 'bg-white text-zinc-900 shadow-2xs border border-[#E5E2DC]'
-          : 'bg-[#1A1E26] text-teal-300 border border-[#2C323F]'
+          ? 'bg-blue-600 text-white shadow-xs'
+          : 'bg-sky-500/20 text-sky-300 border border-sky-400/50 shadow-[0_0_12px_rgba(56,189,248,0.18)]'
         : isLight
-        ? 'text-zinc-600 hover:text-zinc-900 hover:bg-white/60 border border-transparent'
-        : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1A1E26]/50 border border-transparent'
+        ? 'text-slate-600 hover:text-slate-900 hover:bg-blue-50/70 border border-transparent'
+        : 'text-slate-400 hover:text-slate-100 hover:bg-[#162038] border border-transparent'
     }`;
 
   return (
     <div
       className={`flex flex-col h-full rounded-xl overflow-hidden border ${
         isLight
-          ? 'bg-white border-[#E5E2DC] shadow-2xs'
-          : 'bg-[#13161B] border-[#262B36] shadow-sm'
+          ? 'bg-white border-[#DCE5F5] shadow-sm'
+          : 'bg-[#0F172A] border-[#1E2B45] shadow-md'
       }`}
     >
-      {/* Clean Minimal View Bar (No Recursion/OOPs topic headings) */}
+      {/* Clean Minimal View Bar */}
       <div
         className={`flex items-center justify-between gap-2 border-b px-2.5 py-1.5 shrink-0 ${
-          isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0F1217] border-[#262B36]'
+          isLight ? 'bg-[#F7FAFF] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
         }`}
       >
         <div className="flex items-center gap-1 overflow-x-auto">
           <button onClick={() => setViewTab('auto')} className={tabClass(viewTab === 'auto')}>
-            <Eye className={`w-3.5 h-3.5 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
+            <Eye className={`w-3.5 h-3.5 ${viewTab === 'auto' ? '' : isLight ? 'text-blue-600' : 'text-sky-400'}`} />
             Visual Output
           </button>
 
           <button onClick={() => setViewTab('tree')} className={tabClass(viewTab === 'tree')}>
-            <GitBranch className={`w-3.5 h-3.5 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
+            <GitBranch className={`w-3.5 h-3.5 ${viewTab === 'tree' ? '' : isLight ? 'text-amber-600' : 'text-amber-400'}`} />
             Call Tree
           </button>
 
           <button onClick={() => setViewTab('split')} className={tabClass(viewTab === 'split')}>
-            <Columns2 className={`w-3.5 h-3.5 ${isLight ? 'text-sky-700' : 'text-sky-400'}`} />
+            <Columns2 className={`w-3.5 h-3.5 ${viewTab === 'split' ? '' : isLight ? 'text-emerald-600' : 'text-emerald-400'}`} />
             Split
           </button>
 
           <button onClick={() => setViewTab('tutor')} className={tabClass(viewTab === 'tutor')}>
-            <BookOpen className={`w-3.5 h-3.5 ${isLight ? 'text-violet-700' : 'text-violet-400'}`} />
+            <BookOpen className={`w-3.5 h-3.5 ${viewTab === 'tutor' ? '' : isLight ? 'text-violet-600' : 'text-violet-400'}`} />
             Step Trace
           </button>
         </div>
@@ -175,10 +175,10 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           {current && (
             <span
-              className={`hidden sm:inline-block text-[11px] font-mono px-2 py-0.5 rounded-md border ${
+              className={`hidden sm:inline-block text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
                 isLight
-                  ? 'bg-white border-[#E5E2DC] text-zinc-600'
-                  : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400'
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
               }`}
             >
               L{current.line}
@@ -189,8 +189,8 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
               onClick={onToggleExpand}
               className={`p-1.5 rounded-lg border transition cursor-pointer ${
                 isLight
-                  ? 'bg-white border-[#E5E2DC] text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50'
-                  : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400 hover:text-zinc-100 hover:bg-[#222732]'
+                  ? 'bg-white border-[#DCE5F5] text-slate-600 hover:text-blue-700 hover:bg-blue-50'
+                  : 'bg-[#131E36] border-[#293A5C] text-slate-300 hover:text-sky-300 hover:bg-[#192745]'
               }`}
               title={isExpanded ? 'Restore Split View' : 'Expand Visualization Canvas'}
             >

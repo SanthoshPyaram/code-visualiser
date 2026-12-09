@@ -296,8 +296,8 @@ export function App() {
     <div
       className={`h-screen w-screen flex flex-col overflow-hidden ${
         isLight
-          ? 'theme-light bg-[#F6F5F1] text-[#18181B]'
-          : 'theme-dark bg-[#0D0F12] text-[#F1F5F9]'
+          ? 'theme-light bg-[#EFF4FF] text-[#0F172A]'
+          : 'theme-dark bg-[#070B14] text-[#F1F5F9]'
       }`}
     >
       {/* Top Navigation & Workspace Switcher */}

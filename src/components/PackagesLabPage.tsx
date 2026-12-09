@@ -58,9 +58,9 @@ const lightJavaHighlight = HighlightStyle.define([
 
 const lightThemeExt = EditorView.theme(
   {
-    '&': { backgroundColor: '#FFFFFF', color: '#18181B', height: '100%', fontSize: '13.5px' },
+    '&': { backgroundColor: '#FFFFFF', color: '#0F172A', height: '100%', fontSize: '13.5px' },
     '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#FAF9F6', color: '#71717A', borderRight: '1px solid #E5E2DC', minWidth: '44px' },
+    '.cm-gutters': { backgroundColor: '#F7FAFF', color: '#64748B', borderRight: '1px solid #DCE5F5', minWidth: '44px' },
     '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", lineHeight: '1.6' },
   },
   { dark: false }
@@ -68,9 +68,9 @@ const lightThemeExt = EditorView.theme(
 
 const darkThemeExt = EditorView.theme(
   {
-    '&': { backgroundColor: '#0F1217', color: '#E4E7EC', height: '100%', fontSize: '13.5px' },
+    '&': { backgroundColor: '#0A101E', color: '#E2E8F0', height: '100%', fontSize: '13.5px' },
     '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#13161B', color: '#6B7280', borderRight: '1px solid #262B36', minWidth: '44px' },
+    '.cm-gutters': { backgroundColor: '#0F172A', color: '#64748B', borderRight: '1px solid #1E2B45', minWidth: '44px' },
     '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", lineHeight: '1.6' },
   },
   { dark: true }
@@ -434,9 +434,9 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-[#F6F5F1] text-zinc-900 dark:bg-[#0D0F12] dark:text-zinc-100">
+    <div className="flex-1 flex flex-col overflow-hidden bg-[#EFF4FF] text-slate-900 dark:bg-[#070B14] dark:text-slate-100">
       {/* Top IDE Banner & Presets + Shared Own-Code Folder Sync */}
-      <div className="px-4 py-2.5 bg-white border-b border-[#E5E2DC] dark:bg-[#13161B] dark:border-[#262B36] flex items-center justify-between flex-wrap gap-3">
+      <div className="px-4 py-2.5 bg-white border-b border-[#DCE5F5] dark:bg-[#0F172A] dark:border-[#1E2B45] flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <button
             onClick={onBack}

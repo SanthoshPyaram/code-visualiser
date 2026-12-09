@@ -317,7 +317,7 @@ export const PlacementStudio: React.FC<PlacementStudioProps> = ({
   return (
     <div
       className={`flex-1 min-h-0 overflow-y-auto ${
-        isLight ? 'bg-[#F8FAFC] text-slate-900' : 'bg-[#0B1120] text-slate-100'
+        isLight ? 'bg-[#EFF4FF] text-slate-900' : 'bg-[#070B14] text-slate-100'
       }`}
     >
       <ConfettiBurst active={showConfetti} />

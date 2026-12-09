@@ -327,7 +327,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   return (
     <div
       className={`flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-hidden ${
-        isLight ? 'bg-[#F6F5F1]' : 'bg-[#0D0F12]'
+        isLight ? 'bg-[#EFF4FF]' : 'bg-[#070B14]'
       }`}
     >
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
@@ -336,13 +336,13 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
           <div
             className={`lg:col-span-5 flex flex-col h-full rounded-xl overflow-hidden border ${
               isLight
-                ? 'bg-white border-[#E5E2DC] shadow-2xs'
-                : 'bg-[#13161B] border-[#262B36] shadow-sm'
+                ? 'bg-white border-[#DCE5F5] shadow-sm'
+                : 'bg-[#0F172A] border-[#1E2B45] shadow-md'
             }`}
           >
             <div
               className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-                isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+                isLight ? 'bg-[#F7FAFF] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -350,15 +350,15 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   onClick={onBack}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                     isLight
-                      ? 'bg-white border-[#E5E2DC] text-zinc-700 hover:bg-zinc-100'
-                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-200 hover:bg-[#222732]'
+                      ? 'bg-white border-[#DCE5F5] text-slate-700 hover:bg-blue-50'
+                      : 'bg-[#131E36] border-[#293A5C] text-slate-200 hover:bg-[#1B2B4B]'
                   }`}
                 >
                   <ArrowLeft className="w-3 h-3" />
                   Back
                 </button>
-                <Code2 className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-                <span className={`text-xs font-bold tracking-wide ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                <Code2 className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`} />
+                <span className={`text-xs font-bold tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   {fileName || 'Main.java'}
                 </span>
               </div>
@@ -378,8 +378,8 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   }}
                   className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${
                     isLight
-                      ? 'bg-white border-[#E5E2DC] text-zinc-700'
-                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-300'
+                      ? 'bg-white border-[#DCE5F5] text-slate-700'
+                      : 'bg-[#131E36] border-[#293A5C] text-slate-200'
                   }`}
                 >
                   <option value="" disabled>
@@ -401,8 +401,8 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   }}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                     isLight
-                      ? 'bg-white border-[#E5E2DC] text-rose-700 hover:bg-rose-50'
-                      : 'bg-[#1A1E26] border-[#2C323F] text-rose-300 hover:bg-[#222732]'
+                      ? 'bg-white border-[#DCE5F5] text-rose-700 hover:bg-rose-50'
+                      : 'bg-[#131E36] border-[#293A5C] text-rose-300 hover:bg-rose-950/50'
                   }`}
                 >
                   <Eraser className="w-3 h-3" />
@@ -480,7 +480,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
             {/* Save to Chosen System Folder Bar */}
             <div
               className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-                isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+                isLight ? 'bg-[#F7FAFF] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -489,11 +489,11 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
                     saveFolderName
                       ? isLight
-                        ? 'bg-teal-50 border-teal-300 text-teal-800'
-                        : 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                       : isLight
-                      ? 'bg-white border-[#E5E2DC] text-zinc-700 hover:bg-zinc-100'
-                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-300 hover:bg-[#222732]'
+                      ? 'bg-white border-[#DCE5F5] text-slate-700 hover:bg-blue-50'
+                      : 'bg-[#131E36] border-[#293A5C] text-slate-300 hover:bg-[#1B2B4B]'
                   }`}
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
@@ -507,15 +507,15 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   placeholder="MySolution.java"
                   className={`w-32 px-2 py-1 rounded-md border font-mono text-xs ${
                     isLight
-                      ? 'bg-white border-[#E5E2DC] text-zinc-900'
-                      : 'bg-[#0D0F12] border-[#2C323F] text-zinc-100'
+                      ? 'bg-white border-[#DCE5F5] text-slate-900'
+                      : 'bg-[#070B14] border-[#293A5C] text-slate-100'
                   }`}
                 />
 
                 <button
                   onClick={() => void handleSaveToFolder()}
                   disabled={!ownCode.trim()}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 font-bold text-xs transition cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs transition cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   Save
@@ -526,8 +526,8 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 <span
                   className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                     isLight
-                      ? 'bg-teal-100 text-teal-800 border border-teal-300'
-                      : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                   }`}
                 >
                   <Check className="w-3 h-3" />
@@ -539,19 +539,19 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
             {/* Action Footer */}
             <div
               className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-                isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#0F1217] border-[#262B36]'
+                isLight ? 'bg-white border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
               }`}
             >
               <button
                 onClick={handleRunNormal}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 Run Terminal
               </button>
               <button
                 onClick={handleCompileAndVisualizeInPlace}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 Compile &amp; Visualize
@@ -569,7 +569,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
           {/* Mode Switcher Pill */}
           <div
             className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 shrink-0 ${
-              isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+              isLight ? 'bg-white border-[#DCE5F5]' : 'bg-[#0F172A] border-[#1E2B45]'
             }`}
           >
             <div className="flex items-center gap-1">
@@ -577,10 +577,10 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 onClick={() => setRightMode('visualizer')}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   rightMode === 'visualizer'
-                    ? 'bg-teal-600 text-white shadow-2xs'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : isLight
-                    ? 'text-zinc-600 hover:bg-zinc-100'
-                    : 'text-zinc-400 hover:bg-[#1A1E26]'
+                    ? 'text-slate-600 hover:bg-blue-50'
+                    : 'text-slate-400 hover:bg-[#131E36]'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -594,18 +594,18 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 }}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   rightMode === 'terminal'
-                    ? 'bg-sky-600 text-white shadow-2xs'
+                    ? 'bg-blue-600 text-white shadow-xs'
                     : isLight
-                    ? 'text-zinc-600 hover:bg-zinc-100'
-                    : 'text-zinc-400 hover:bg-[#1A1E26]'
+                    ? 'text-slate-600 hover:bg-blue-50'
+                    : 'text-slate-400 hover:bg-[#131E36]'
                 }`}
               >
                 <Terminal className="w-3.5 h-3.5" />
                 Input &amp; Terminal
               </button>
             </div>
-            <span className={`text-[11px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-              Staying in {fileName || 'Main.java'}
+            <span className={`text-[11px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              {fileName || 'Main.java'}
             </span>
           </div>
 

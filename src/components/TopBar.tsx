@@ -41,7 +41,7 @@ interface TopBarProps {
 }
 
 const JavaLensLogo: React.FC = () => (
-  <div className="w-8 h-8 rounded-lg bg-teal-700 flex items-center justify-center shadow-2xs shrink-0 border border-teal-600/50">
+  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-xs shrink-0">
     <svg
       viewBox="0 0 24 24"
       className="w-4.5 h-4.5 text-white"
@@ -53,7 +53,7 @@ const JavaLensLogo: React.FC = () => (
     >
       <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" />
       <circle cx="16" cy="8" r="2.2" fill="#FBBF24" stroke="none" />
-      <circle cx="8" cy="16" r="2.2" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="16" r="2.2" fill="#34D399" stroke="none" />
       <circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none" />
       <path d="M10.2 8H13.8M8 10.2V13.8M16 10.2V13.8M10.2 16H13.8" />
     </svg>
@@ -85,8 +85,8 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header
       className={`border-b px-4 py-2 flex flex-col gap-2 shrink-0 ${
         isLight
-          ? 'bg-white border-[#E5E2DC] shadow-2xs'
-          : 'bg-[#13161B] border-[#262B36]'
+          ? 'bg-white border-[#DCE5F5] shadow-xs'
+          : 'bg-[#0F172A] border-[#1E2B45]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -97,7 +97,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <div>
               <h1
                 className={`text-sm font-extrabold tracking-tight leading-tight ${
-                  isLight ? 'text-zinc-900' : 'text-zinc-100'
+                  isLight ? 'text-slate-900' : 'text-white'
                 }`}
               >
                 JavaLens
@@ -105,7 +105,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               {workspace === 'visualizer' && activeProblemTitle && activePage === 'studio' && (
                 <p
                   className={`text-[10px] font-semibold truncate max-w-[220px] ${
-                    isLight ? 'text-teal-700' : 'text-teal-300'
+                    isLight ? 'text-blue-700' : 'text-sky-300'
                   }`}
                 >
                   {activeProblemTitle}
@@ -117,17 +117,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           {/* Primary Workspace Switcher */}
           <div
             className={`flex items-center p-0.5 rounded-xl border ${
-              isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0D0F12] border-[#262B36]'
+              isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
             }`}
           >
             <button
               onClick={() => onWorkspaceChange('visualizer')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 workspace === 'visualizer'
-                  ? 'bg-teal-600 text-white shadow-2xs'
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : isLight
-                  ? 'text-zinc-700 hover:bg-white'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'text-slate-700 hover:bg-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -137,10 +137,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={() => onWorkspaceChange('placement')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 workspace === 'placement'
-                  ? 'bg-amber-500 text-zinc-950 shadow-2xs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
                   : isLight
-                  ? 'text-zinc-700 hover:bg-white'
-                  : 'text-zinc-400 hover:text-zinc-100'
+                  ? 'text-slate-700 hover:bg-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <CalendarCheck2 className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {workspace === 'visualizer' && (
             <nav
               className={`flex flex-wrap items-center p-0.5 rounded-xl border ${
-                isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0D0F12] border-[#262B36]'
+                isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
               }`}
             >
               <button
@@ -160,11 +160,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activePage === 'studio'
                     ? isLight
-                      ? 'bg-white text-zinc-900 shadow-2xs border border-[#E5E2DC]'
-                      : 'bg-[#1A1E26] text-amber-300 border border-[#2C323F]'
+                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
+                      : 'bg-[#131E36] text-amber-300 border border-[#293A5C]'
                     : isLight
-                    ? 'text-zinc-600 hover:text-zinc-900 border border-transparent'
-                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5 text-amber-500" />
@@ -176,14 +176,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activePage === 'own-code'
                     ? isLight
-                      ? 'bg-white text-zinc-900 shadow-2xs border border-[#E5E2DC]'
-                      : 'bg-[#1A1E26] text-teal-300 border border-[#2C323F]'
+                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
+                      : 'bg-[#131E36] text-sky-300 border border-[#293A5C]'
                     : isLight
-                    ? 'text-zinc-600 hover:text-zinc-900 border border-transparent'
-                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
-                <Terminal className="w-3.5 h-3.5 text-teal-500" />
+                <Terminal className="w-3.5 h-3.5 text-sky-500" />
                 Own Code
               </button>
 
@@ -192,14 +192,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activePage === 'packages'
                     ? isLight
-                      ? 'bg-white text-zinc-900 shadow-2xs border border-[#E5E2DC]'
-                      : 'bg-[#1A1E26] text-sky-300 border border-[#2C323F]'
+                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
+                      : 'bg-[#131E36] text-violet-300 border border-[#293A5C]'
                     : isLight
-                    ? 'text-zinc-600 hover:text-zinc-900 border border-transparent'
-                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
-                <Package className="w-3.5 h-3.5 text-sky-500" />
+                <Package className="w-3.5 h-3.5 text-violet-500" />
                 Packages IDE
               </button>
 
@@ -208,11 +208,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activePage === 'library'
                     ? isLight
-                      ? 'bg-white text-zinc-900 shadow-2xs border border-[#E5E2DC]'
-                      : 'bg-[#1A1E26] text-emerald-300 border border-[#2C323F]'
+                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
+                      : 'bg-[#131E36] text-emerald-300 border border-[#293A5C]'
                     : isLight
-                    ? 'text-zinc-600 hover:text-zinc-900 border border-transparent'
-                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
                 <BookMarked className="w-3.5 h-3.5 text-emerald-500" />
@@ -223,10 +223,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                 onClick={() => onPageChange('chatbot')}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                   activePage === 'chatbot'
-                    ? 'bg-teal-600 text-white shadow-2xs'
+                    ? 'bg-blue-600 text-white shadow-xs'
                     : isLight
-                    ? 'text-teal-700 hover:bg-teal-50 border border-transparent'
-                    : 'text-teal-300 hover:bg-[#1A1E26] border border-transparent'
+                    ? 'text-blue-700 hover:bg-blue-50 border border-transparent'
+                    : 'text-sky-300 hover:bg-[#131E36] border border-transparent'
                 }`}
               >
                 <Bot className="w-3.5 h-3.5" />
@@ -242,12 +242,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onToggleTheme}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
               isLight
-                ? 'bg-[#FAF9F6] hover:bg-zinc-100 border-[#E5E2DC] text-zinc-700'
-                : 'bg-[#1A1E26] hover:bg-[#222732] border-[#2C323F] text-zinc-200'
+                ? 'bg-[#F4F7FE] hover:bg-blue-50 border-[#DCE5F5] text-slate-700'
+                : 'bg-[#131E36] hover:bg-[#1B2B4B] border-[#293A5C] text-slate-200'
             }`}
             title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
           >
-            {isLight ? <Moon className="w-3.5 h-3.5 text-zinc-600" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+            {isLight ? <Moon className="w-3.5 h-3.5 text-blue-600" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
             <span className="hidden sm:inline">{isLight ? 'Dark' : 'Light'}</span>
           </button>
 
@@ -255,17 +255,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             <>
               <div
                 className={`flex items-center p-0.5 rounded-lg border ${
-                  isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0D0F12] border-[#262B36]'
+                  isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
                 }`}
               >
                 <button
                   onClick={() => onModeChange('visual')}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                     mode === 'visual'
-                      ? 'bg-amber-500 text-zinc-950 shadow-2xs'
+                      ? 'bg-amber-500 text-slate-950 shadow-xs'
                       : isLight
-                      ? 'text-zinc-600 hover:text-zinc-900'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'text-slate-600 hover:text-slate-900'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -275,10 +275,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onClick={() => onModeChange('fast')}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
                     mode === 'fast'
-                      ? 'bg-sky-600 text-white shadow-2xs'
+                      ? 'bg-blue-600 text-white shadow-xs'
                       : isLight
-                      ? 'text-zinc-600 hover:text-zinc-900'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'text-slate-600 hover:text-slate-900'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   <Cpu className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
               <div
                 className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs ${
-                  isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0D0F12] border-[#262B36]'
+                  isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
                 }`}
               >
                 <ShieldAlert className={`w-3.5 h-3.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
@@ -296,18 +296,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                   value={maxDepth}
                   onChange={(e) => onMaxDepthChange(Number(e.target.value))}
                   className={`bg-transparent font-mono font-semibold focus:outline-none cursor-pointer ${
-                    isLight ? 'text-zinc-800' : 'text-zinc-200'
+                    isLight ? 'text-slate-800' : 'text-slate-200'
                   }`}
                 >
-                  <option value={15} className={isLight ? 'bg-white' : 'bg-[#13161B]'}>15 frames</option>
-                  <option value={30} className={isLight ? 'bg-white' : 'bg-[#13161B]'}>30 frames</option>
-                  <option value={50} className={isLight ? 'bg-white' : 'bg-[#13161B]'}>50 frames</option>
+                  <option value={15} className={isLight ? 'bg-white' : 'bg-[#0F172A]'}>15 frames</option>
+                  <option value={30} className={isLight ? 'bg-white' : 'bg-[#0F172A]'}>30 frames</option>
+                  <option value={50} className={isLight ? 'bg-white' : 'bg-[#0F172A]'}>50 frames</option>
                 </select>
               </div>
 
               <button
                 onClick={onCompileAndRun}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 {mode === 'visual' ? 'Compile & Visualize' : 'Compile & Run'}

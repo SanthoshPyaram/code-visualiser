@@ -40,57 +40,60 @@ interface DataStructureViewProps {
 }
 
 const HANOI_COLORS = [
-  'bg-amber-400 text-zinc-950 border-amber-500',
-  'bg-sky-400 text-zinc-950 border-sky-500',
-  'bg-emerald-400 text-zinc-950 border-emerald-500',
-  'bg-violet-400 text-white border-violet-500',
-  'bg-rose-400 text-white border-rose-500',
+  'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-500',
+  'bg-gradient-to-r from-sky-400 to-blue-500 text-white border-blue-600',
+  'bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 border-emerald-600',
+  'bg-gradient-to-r from-violet-500 to-purple-500 text-white border-violet-600',
+  'bg-gradient-to-r from-rose-500 to-pink-500 text-white border-rose-600',
 ];
 
 const GRAPH_PALETTE_LIGHT = [
-  { fill: '#FFFFFF', stroke: '#78716C', text: '#18181B' },
-  { fill: '#FEE2E2', stroke: '#DC2626', text: '#991B1B' },
+  { fill: '#FFFFFF', stroke: '#64748B', text: '#0F172A' },
+  { fill: '#FFE4E6', stroke: '#E11D48', text: '#881337' },
   { fill: '#DBEAFE', stroke: '#2563EB', text: '#1E3A8A' },
-  { fill: '#CCFBF1', stroke: '#0D9488', text: '#115E59' },
-  { fill: '#FEF3C7', stroke: '#D97706', text: '#92400E' },
-  { fill: '#EDE9FE', stroke: '#7C3AED', text: '#5B21B6' },
+  { fill: '#D1FAE5', stroke: '#059669', text: '#064E3B' },
+  { fill: '#FEF3C7', stroke: '#D97706', text: '#78350F' },
+  { fill: '#EDE9FE', stroke: '#7C3AED', text: '#4C1D95' },
 ];
 
 const GRAPH_PALETTE_DARK = [
-  { fill: '#1A1E26', stroke: '#64748B', text: '#F1F5F9' },
-  { fill: '#450A0A', stroke: '#FB7185', text: '#FFE4E6' },
-  { fill: '#0C2D48', stroke: '#38BDF8', text: '#E0F2FE' },
-  { fill: '#042F2E', stroke: '#2DD4BF', text: '#CCFBF1' },
+  { fill: '#111C33', stroke: '#60A5FA', text: '#F1F5F9' },
+  { fill: '#4C0519', stroke: '#FB7185', text: '#FFE4E6' },
+  { fill: '#0C2D57', stroke: '#38BDF8', text: '#E0F2FE' },
+  { fill: '#064E3B', stroke: '#34D399', text: '#D1FAE5' },
   { fill: '#451A03', stroke: '#FBBF24', text: '#FEF3C7' },
-  { fill: '#2E1065', stroke: '#A78BFA', text: '#EDE9FE' },
+  { fill: '#3B0764', stroke: '#C084FC', text: '#F3E8FF' },
 ];
 
 function cardSurface(isLight: boolean): string {
-  return isLight
-    ? 'bg-white border-[#E5E2DC] shadow-2xs'
-    : 'bg-[#13161B] border-[#262B36] shadow-sm';
+  return isLight ? 'viz-card-light' : 'viz-card-dark';
 }
 
 function pointerPillStyle(name: string, isLight: boolean): string {
   const low = name.toLowerCase();
   if (low === 'head' || low === 'root' || low === 'low' || low === 'lo' || low === 'left' || low === 'l' || low === 'start') {
     return isLight
-      ? 'bg-teal-600 text-white'
-      : 'bg-teal-500/25 text-teal-200 border border-teal-400/50';
+      ? 'bg-emerald-600 text-white shadow-xs'
+      : 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/70 shadow-[0_0_10px_rgba(16,185,129,0.28)]';
   }
   if (low === 'prev' || low === 'high' || low === 'hi' || low === 'right' || low === 'r' || low === 'end' || low === 'fast') {
     return isLight
-      ? 'bg-rose-600 text-white'
-      : 'bg-rose-500/25 text-rose-200 border border-rose-400/50';
+      ? 'bg-rose-600 text-white shadow-xs'
+      : 'bg-rose-500/25 text-rose-200 border border-rose-400/70 shadow-[0_0_10px_rgba(244,63,94,0.28)]';
   }
   if (low === 'mid' || low === 'pivot' || low === 'curr' || low === 'cur' || low === 'slow') {
     return isLight
-      ? 'bg-amber-500 text-zinc-950'
-      : 'bg-amber-500/25 text-amber-200 border border-amber-400/50';
+      ? 'bg-amber-500 text-slate-950 shadow-xs'
+      : 'bg-amber-400/25 text-amber-200 border border-amber-400/80 shadow-[0_0_10px_rgba(251,191,36,0.3)]';
+  }
+  if (low === 'newhead' || low === 'rev' || low === 'merged') {
+    return isLight
+      ? 'bg-violet-600 text-white shadow-xs'
+      : 'bg-violet-500/25 text-violet-200 border border-violet-400/70 shadow-[0_0_10px_rgba(167,139,250,0.3)]';
   }
   return isLight
-    ? 'bg-sky-600 text-white'
-    : 'bg-sky-500/25 text-sky-200 border border-sky-400/50';
+    ? 'bg-blue-600 text-white shadow-xs'
+    : 'bg-sky-500/25 text-sky-200 border border-sky-400/70 shadow-[0_0_10px_rgba(56,189,248,0.28)]';
 }
 
 /* ==================== LINKED LIST VISUALIZER ==================== */
@@ -99,18 +102,24 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
   isLight,
 }) => {
   return (
-    <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Link2 className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-blue-100 text-blue-700' : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+            }`}
+          >
+            <Link2 className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             {ll.name}
           </span>
           <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+            className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
               isLight
-                ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
-                : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400'
+                ? 'bg-blue-50 border-blue-200 text-blue-700'
+                : 'bg-sky-500/15 border-sky-400/35 text-sky-300'
             }`}
           >
             {ll.isDoubly ? 'Doubly Linked' : 'Singly Linked'} • {ll.nodes.length} node
@@ -121,10 +130,10 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
         <div className="flex flex-wrap items-center gap-1.5">
           {ll.cycleToId && (
             <span
-              className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+              className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                 isLight
-                  ? 'bg-rose-50 border-rose-300 text-rose-700'
-                  : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                  ? 'bg-rose-100 border-rose-300 text-rose-800'
+                  : 'bg-rose-500/20 border-rose-400/50 text-rose-200'
               }`}
             >
               <RefreshCw className="w-3 h-3" />
@@ -133,10 +142,10 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
           )}
           {ll.nullPointers && ll.nullPointers.length > 0 && (
             <span
-              className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+              className={`text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full border ${
                 isLight
-                  ? 'bg-zinc-100 border-zinc-300 text-zinc-700'
-                  : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400'
+                  ? 'bg-slate-100 border-slate-300 text-slate-700'
+                  : 'bg-[#162038] border-[#293A5C] text-slate-300'
               }`}
             >
               null: {ll.nullPointers.join(', ')}
@@ -147,7 +156,7 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
 
       {/* Node Chain with Pointer Labels & Memory Cells [ val | next ] */}
       <div className="overflow-x-auto pb-2 pt-1">
-        <div className="inline-flex items-end gap-1.5 min-w-max">
+        <div className="inline-flex items-end gap-2 min-w-max">
           {ll.nodes.map((node, i) => {
             const isLast = i === ll.nodes.length - 1;
             const ptrs = node.pointers ?? [];
@@ -157,72 +166,82 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
               <React.Fragment key={node.id}>
                 <motion.div
                   layout
-                  animate={isActive ? { y: -2 } : { y: 0 }}
+                  animate={isActive ? { y: -3 } : { y: 0 }}
                   transition={{ type: 'spring', stiffness: 320, damping: 24 }}
                   className="flex flex-col items-center"
                 >
                   {/* Pointer Badges Row above node */}
-                  <div className="min-h-[26px] flex flex-col items-center justify-end mb-1">
+                  <div className="min-h-[28px] flex flex-col items-center justify-end mb-1">
                     {ptrs.length > 0 && (
-                      <div className="flex flex-wrap justify-center gap-1">
-                        {ptrs.map((p) => (
-                          <span
-                            key={p}
-                            className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md shadow-2xs ${pointerPillStyle(
-                              p,
-                              isLight
-                            )}`}
-                          >
-                            {p}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {ptrs.length > 0 && (
-                      <span
-                        className={`text-[10px] leading-none mt-0.5 ${
-                          isLight ? 'text-zinc-500' : 'text-zinc-400'
-                        }`}
-                      >
-                        ↓
-                      </span>
+                      <>
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {ptrs.map((p) => (
+                            <span
+                              key={p}
+                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${pointerPillStyle(
+                                p,
+                                isLight
+                              )}`}
+                            >
+                              {p}
+                            </span>
+                          ))}
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold leading-none mt-0.5 ${
+                            isActive
+                              ? isLight
+                                ? 'text-amber-600'
+                                : 'text-amber-300'
+                              : isLight
+                              ? 'text-blue-600'
+                              : 'text-sky-300'
+                          }`}
+                        >
+                          ↓
+                        </span>
+                      </>
                     )}
                   </div>
 
                   {/* Two-Compartment Node Box: [ data | next ] */}
                   <div
-                    className={`flex items-stretch rounded-xl border-2 overflow-hidden transition-colors ${
+                    className={`flex items-stretch rounded-xl border-2 overflow-hidden transition-all ${
                       isActive
                         ? isLight
-                          ? 'border-amber-500 bg-amber-50 shadow-sm'
-                          : 'border-amber-400 bg-amber-500/15 shadow-md shadow-amber-950/30'
+                          ? 'border-amber-500 bg-gradient-to-br from-amber-50 to-orange-50 viz-active-amber'
+                          : 'border-amber-400 bg-gradient-to-br from-amber-500/25 to-orange-500/15 viz-active-amber'
                         : ptrs.length > 0
                         ? isLight
-                          ? 'border-teal-500 bg-teal-50/40'
-                          : 'border-teal-400/70 bg-teal-500/10'
+                          ? 'border-blue-500 bg-gradient-to-br from-blue-50 to-sky-50 viz-active-cyan'
+                          : 'border-sky-400 bg-gradient-to-br from-sky-500/20 to-blue-600/15 viz-active-cyan'
                         : isLight
-                        ? 'border-zinc-300 bg-white'
-                        : 'border-[#2E3543] bg-[#1A1E26]'
+                        ? 'border-slate-300 bg-white shadow-xs'
+                        : 'border-[#2B3D63] bg-[#131D33]'
                     }`}
                   >
                     {/* Value Compartment */}
-                    <div className="px-3.5 py-2 flex flex-col items-center justify-center min-w-[48px]">
+                    <div className="px-4 py-2.5 flex flex-col items-center justify-center min-w-[52px]">
                       <span
                         className={`font-mono text-sm font-extrabold ${
                           isActive
                             ? isLight
                               ? 'text-amber-950'
                               : 'text-amber-200'
+                            : ptrs.length > 0
+                            ? isLight
+                              ? 'text-blue-950'
+                              : 'text-sky-100'
                             : isLight
-                            ? 'text-zinc-900'
-                            : 'text-zinc-100'
+                            ? 'text-slate-900'
+                            : 'text-white'
                         }`}
                       >
                         {node.val}
                       </span>
                       <span
                         className={`text-[9px] font-mono ${
-                          isLight ? 'text-zinc-400' : 'text-zinc-500'
+                          isLight ? 'text-slate-400' : 'text-slate-400'
                         }`}
                       >
                         #{node.id}
@@ -231,31 +250,37 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
 
                     {/* Pointer Compartment */}
                     <div
-                      className={`px-2 py-2 border-l flex flex-col items-center justify-center ${
+                      className={`px-2.5 py-2 border-l flex flex-col items-center justify-center ${
                         isActive
                           ? isLight
-                            ? 'border-amber-300 bg-amber-100/70'
-                            : 'border-amber-400/40 bg-amber-500/10'
+                            ? 'border-amber-300 bg-amber-100/80'
+                            : 'border-amber-400/50 bg-amber-500/20'
+                          : ptrs.length > 0
+                          ? isLight
+                            ? 'border-blue-200 bg-blue-100/60'
+                            : 'border-sky-400/40 bg-sky-500/15'
                           : isLight
-                          ? 'border-zinc-200 bg-[#FAF9F6]'
-                          : 'border-[#2E3543] bg-[#13161B]'
+                          ? 'border-slate-200 bg-slate-50'
+                          : 'border-[#2B3D63] bg-[#0D1526]'
                       }`}
                     >
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${
                           isLast && !ll.cycleToId
                             ? isLight
-                              ? 'border-2 border-zinc-400 bg-transparent'
-                              : 'border-2 border-zinc-500 bg-transparent'
+                              ? 'border-2 border-slate-400 bg-transparent'
+                              : 'border-2 border-slate-500 bg-transparent'
+                            : isActive
+                            ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]'
                             : isLight
-                            ? 'bg-teal-600'
-                            : 'bg-teal-400'
+                            ? 'bg-blue-600'
+                            : 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
                         }`}
                         title={isLast && !ll.cycleToId ? 'next = null' : 'next pointer'}
                       />
                       <span
-                        className={`text-[8px] font-mono mt-1 ${
-                          isLight ? 'text-zinc-500' : 'text-zinc-400'
+                        className={`text-[8px] font-mono font-semibold mt-1 ${
+                          isLight ? 'text-slate-500' : 'text-slate-400'
                         }`}
                       >
                         next
@@ -269,11 +294,11 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
                   <div className="pb-4 flex items-center">
                     {ll.isDoubly ? (
                       <ArrowLeftRight
-                        className={`w-4 h-4 ${isLight ? 'text-teal-600' : 'text-teal-400'}`}
+                        className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`}
                       />
                     ) : (
                       <ArrowRight
-                        className={`w-4 h-4 ${isLight ? 'text-teal-600' : 'text-teal-400'}`}
+                        className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`}
                       />
                     )}
                   </div>
@@ -291,16 +316,16 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
                     ? 'text-rose-600'
                     : 'text-rose-400'
                   : isLight
-                  ? 'text-zinc-400'
-                  : 'text-zinc-500'
+                  ? 'text-slate-400'
+                  : 'text-slate-500'
               }`}
             />
             {ll.cycleToId ? (
               <span
                 className={`px-2.5 py-1.5 rounded-lg border font-mono text-xs font-bold ${
                   isLight
-                    ? 'bg-rose-50 border-rose-300 text-rose-700'
-                    : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                    ? 'bg-rose-100 border-rose-300 text-rose-800'
+                    : 'bg-rose-500/20 border-rose-400/50 text-rose-200'
                 }`}
               >
                 ↺ Node#{ll.cycleToId}
@@ -309,8 +334,8 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
               <span
                 className={`px-2.5 py-1.5 rounded-lg border border-dashed font-mono text-xs font-semibold ${
                   isLight
-                    ? 'bg-[#FAF9F6] border-zinc-300 text-zinc-500'
-                    : 'bg-[#1A1E26]/60 border-[#2E3543] text-zinc-400'
+                    ? 'bg-slate-100 border-slate-300 text-slate-500'
+                    : 'bg-[#111A2E] border-[#2B3D63] text-slate-400'
                 }`}
               >
                 null
@@ -329,7 +354,6 @@ const StringMemoryRenderer: React.FC<{
   pointers: Record<string, number>;
   isLight: boolean;
 }> = ({ strings, pointers, isLight }) => {
-  // Group String Pool items sharing the same addressLabel so s1 == s2 is visually obvious
   const grouped = useMemo(() => {
     const map = new Map<
       string,
@@ -361,21 +385,27 @@ const StringMemoryRenderer: React.FC<{
   const heapCount = grouped.filter((g) => g.location === 'heap').length;
 
   return (
-    <div className={`border rounded-xl p-3.5 space-y-3 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 space-y-3 ${cardSurface(isLight)}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Type className={`w-4 h-4 ${isLight ? 'text-sky-700' : 'text-sky-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-violet-100 text-violet-700' : 'bg-violet-500/20 text-violet-300 border border-violet-400/30'
+            }`}
+          >
+            <Type className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Strings &amp; Character Memory
           </span>
         </div>
         <div className="flex items-center gap-2 text-[10px] font-mono">
           {poolCount > 0 && (
             <span
-              className={`px-2 py-0.5 rounded-full border font-semibold ${
+              className={`px-2.5 py-0.5 rounded-full border font-bold ${
                 isLight
-                  ? 'bg-sky-50 border-sky-200 text-sky-800'
-                  : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                  ? 'bg-blue-50 border-blue-200 text-blue-700'
+                  : 'bg-sky-500/20 border-sky-400/40 text-sky-200'
               }`}
             >
               String Pool: {poolCount}
@@ -383,10 +413,10 @@ const StringMemoryRenderer: React.FC<{
           )}
           {heapCount > 0 && (
             <span
-              className={`px-2 py-0.5 rounded-full border font-semibold ${
+              className={`px-2.5 py-0.5 rounded-full border font-bold ${
                 isLight
-                  ? 'bg-rose-50 border-rose-200 text-rose-800'
-                  : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                  ? 'bg-pink-50 border-pink-200 text-pink-700'
+                  : 'bg-pink-500/20 border-pink-400/40 text-pink-200'
               }`}
             >
               Heap (new): {heapCount}
@@ -405,30 +435,29 @@ const StringMemoryRenderer: React.FC<{
           return (
             <div
               key={`${slot.location}-${slot.addressLabel}`}
-              className={`rounded-xl border p-3 space-y-2 ${
+              className={`rounded-xl border p-3 space-y-2.5 ${
                 isHeap
                   ? isLight
-                    ? 'bg-rose-50/45 border-rose-200'
-                    : 'bg-rose-950/20 border-rose-500/35'
+                    ? 'bg-gradient-to-br from-rose-50/80 to-pink-50/50 border-rose-200'
+                    : 'bg-gradient-to-br from-rose-950/35 to-pink-950/20 border-rose-500/40'
                   : isLight
-                  ? 'bg-sky-50/45 border-sky-200'
-                  : 'bg-sky-950/20 border-sky-500/35'
+                  ? 'bg-gradient-to-br from-blue-50/80 to-indigo-50/40 border-blue-200'
+                  : 'bg-gradient-to-br from-sky-950/35 to-blue-950/20 border-sky-500/40'
               }`}
             >
-              {/* Variable Reference Chips -> Memory Address */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {slot.vars.map((v) => (
                     <span
                       key={v.name}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs font-bold border ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs font-extrabold border ${
                         isLight
-                          ? 'bg-white border-zinc-300 text-zinc-900'
-                          : 'bg-[#1A1E26] border-[#2E3543] text-zinc-100'
+                          ? 'bg-white border-slate-300 text-slate-900 shadow-2xs'
+                          : 'bg-[#111B30] border-[#2B3D63] text-white'
                       }`}
                     >
                       {v.name}
-                      <span className={isLight ? 'text-zinc-400' : 'text-zinc-500'}>→</span>
+                      <span className={isLight ? 'text-blue-500' : 'text-sky-400'}>→</span>
                     </span>
                   ))}
                   <span
@@ -436,20 +465,20 @@ const StringMemoryRenderer: React.FC<{
                       isHeap
                         ? isLight
                           ? 'bg-rose-600 text-white'
-                          : 'bg-rose-500/30 text-rose-200 border border-rose-400/50'
+                          : 'bg-rose-500/30 text-rose-200 border border-rose-400/60'
                         : isLight
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-sky-500/30 text-sky-200 border border-sky-400/50'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-sky-500/30 text-sky-200 border border-sky-400/60'
                     }`}
                   >
                     {slot.addressLabel} • {isHeap ? 'Heap Object' : 'String Pool'}
                   </span>
                   {slot.vars.length > 1 && !isHeap && (
                     <span
-                      className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                         isLight
-                          ? 'bg-teal-100 text-teal-800'
-                          : 'bg-teal-500/20 text-teal-300'
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/45'
                       }`}
                     >
                       shared ref (== true)
@@ -457,10 +486,10 @@ const StringMemoryRenderer: React.FC<{
                   )}
                   {slot.vars.some((v) => v.reassignedFrom !== undefined) && (
                     <span
-                      className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                         isLight
-                          ? 'bg-amber-50 border-amber-300 text-amber-800'
-                          : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                          ? 'bg-amber-100 border-amber-300 text-amber-900'
+                          : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                       }`}
                     >
                       Immutable copy: &quot;
@@ -469,14 +498,13 @@ const StringMemoryRenderer: React.FC<{
                     </span>
                   )}
                 </div>
-                <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                <span className={`text-[10px] font-mono font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   len = {slot.value.length}
                 </span>
               </div>
 
-              {/* Character Cells with Index + Pointer Markers */}
               {slot.value.length === 0 ? (
-                <div className={`text-[11px] font-mono italic ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                <div className={`text-[11px] font-mono italic ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   &quot;&quot; (empty string)
                 </div>
               ) : (
@@ -492,7 +520,7 @@ const StringMemoryRenderer: React.FC<{
                               {ptrsHere.map((pn) => (
                                 <span
                                   key={pn}
-                                  className={`text-[9px] font-mono font-bold px-1 rounded ${pointerPillStyle(
+                                  className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${pointerPillStyle(
                                     pn,
                                     isLight
                                   )}`}
@@ -504,26 +532,30 @@ const StringMemoryRenderer: React.FC<{
                           </div>
                         )}
                         <div
-                          className={`w-7 h-7 rounded-lg border flex items-center justify-center font-mono text-xs font-bold transition ${
+                          className={`w-7.5 h-7.5 rounded-lg border-2 flex items-center justify-center font-mono text-xs font-extrabold transition-all ${
                             hasPtr
                               ? isLight
-                                ? 'bg-amber-100 border-amber-500 text-amber-950 ring-1 ring-amber-300'
-                                : 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                ? 'bg-amber-100 border-amber-500 text-amber-950 viz-active-amber'
+                                : 'bg-amber-500/25 border-amber-400 text-amber-200 viz-active-amber'
+                              : isHeap
+                              ? isLight
+                                ? 'bg-white border-rose-300 text-rose-950'
+                                : 'bg-[#191326] border-rose-400/45 text-rose-100'
                               : isLight
-                              ? 'bg-white border-zinc-300 text-zinc-900'
-                              : 'bg-[#1A1E26] border-[#2E3543] text-zinc-100'
+                              ? 'bg-white border-blue-300 text-blue-950'
+                              : 'bg-[#111B33] border-sky-400/45 text-sky-100'
                           }`}
                         >
                           {ch === ' ' ? '␣' : ch}
                         </div>
-                        <span className={`text-[9px] font-mono mt-0.5 ${isLight ? 'text-zinc-500' : 'text-zinc-500'}`}>
+                        <span className="text-[9px] font-mono mt-0.5 text-slate-500">
                           {cIdx}
                         </span>
                       </div>
                     );
                   })}
                   {slot.value.length > 32 && (
-                    <span className="self-center text-[10px] font-mono text-zinc-500 ml-1">
+                    <span className="self-center text-[10px] font-mono text-slate-500 ml-1">
                       +{slot.value.length - 32} chars
                     </span>
                   )}
@@ -588,15 +620,21 @@ const SvgBinaryTreeRenderer: React.FC<{ bt: BinaryTreeSnapshot; isLight: boolean
   if (!layout) return null;
 
   return (
-    <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <GitFork className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+            }`}
+          >
+            <GitFork className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Binary Tree: {bt.name}
           </span>
         </div>
-        <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+        <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
           {layout.nodes.length} nodes
         </span>
       </div>
@@ -615,20 +653,20 @@ const SvgBinaryTreeRenderer: React.FC<{ bt: BinaryTreeSnapshot; isLight: boolean
             return (
               <g key={`e-${n.id}`}>
                 <path
-                  d={`M ${n.parentX} ${n.parentY + 19} C ${n.parentX} ${midY}, ${n.x} ${midY}, ${n.x} ${n.y - 19}`}
+                  d={`M ${n.parentX} ${n.parentY + 20} C ${n.parentX} ${midY}, ${n.x} ${midY}, ${n.x} ${n.y - 20}`}
                   fill="none"
-                  stroke={n.active ? (isLight ? '#D97706' : '#FBBF24') : isLight ? '#CBD5E1' : '#334155'}
-                  strokeWidth={n.active ? 2.4 : 1.8}
+                  stroke={n.active ? (isLight ? '#D97706' : '#FBBF24') : isLight ? '#93C5FD' : '#2563EB'}
+                  strokeWidth={n.active ? 2.6 : 1.9}
                 />
                 {n.side && (
                   <text
                     x={labelX}
                     y={labelY}
                     textAnchor="middle"
-                    fill={isLight ? '#94A3B8' : '#64748B'}
+                    fill={isLight ? '#64748B' : '#94A3B8'}
                     fontSize={9}
                     fontFamily="JetBrains Mono, monospace"
-                    fontWeight={600}
+                    fontWeight={700}
                   >
                     {n.side}
                   </text>
@@ -640,25 +678,25 @@ const SvgBinaryTreeRenderer: React.FC<{ bt: BinaryTreeSnapshot; isLight: boolean
             <g key={`n-${n.id}`} transform={`translate(${n.x}, ${n.y})`}>
               {n.active && (
                 <circle
-                  r={24}
+                  r={26}
                   fill="none"
-                  stroke={isLight ? 'rgba(217,119,6,0.35)' : 'rgba(251,191,36,0.35)'}
+                  stroke={isLight ? 'rgba(245,158,11,0.4)' : 'rgba(251,191,36,0.45)'}
                   strokeWidth={4}
                 />
               )}
               <circle
-                r={19}
+                r={20}
                 fill={
                   n.active
                     ? isLight
                       ? '#FEF3C7'
-                      : '#451A03'
+                      : '#78350F'
                     : isLight
-                    ? '#F0FDFA'
-                    : '#1A1E26'
+                    ? '#EFF6FF'
+                    : '#0F254A'
                 }
-                stroke={n.active ? '#F59E0B' : isLight ? '#0D9488' : '#2DD4BF'}
-                strokeWidth={n.active ? 2.8 : 1.8}
+                stroke={n.active ? '#F59E0B' : isLight ? '#2563EB' : '#38BDF8'}
+                strokeWidth={n.active ? 3 : 2}
               />
               <text
                 textAnchor="middle"
@@ -669,12 +707,12 @@ const SvgBinaryTreeRenderer: React.FC<{ bt: BinaryTreeSnapshot; isLight: boolean
                       ? '#78350F'
                       : '#FEF3C7'
                     : isLight
-                    ? '#115E59'
-                    : '#F1F5F9'
+                    ? '#1E3A8A'
+                    : '#E0F2FE'
                 }
-                fontSize={12}
+                fontSize={12.5}
                 fontFamily="JetBrains Mono, monospace"
-                fontWeight={700}
+                fontWeight={800}
               >
                 {n.val}
               </text>
@@ -706,18 +744,24 @@ const SvgGraphRenderer: React.FC<{ graph: GraphSnapshot; isLight: boolean }> = (
   });
 
   return (
-    <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <Network className={`w-4 h-4 ${isLight ? 'text-violet-700' : 'text-violet-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-purple-100 text-purple-700' : 'bg-purple-500/20 text-purple-300 border border-purple-400/30'
+            }`}
+          >
+            <Network className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Graph: {graph.name}
           </span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-mono border ${
               isLight
-                ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
-                : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400'
+                ? 'bg-purple-50 border-purple-200 text-purple-700'
+                : 'bg-purple-500/15 border-purple-400/35 text-purple-300'
             }`}
           >
             {n} vertices • {graph.edges.length} edges
@@ -737,7 +781,7 @@ const SvgGraphRenderer: React.FC<{ graph: GraphSnapshot; isLight: boolean }> = (
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill={isLight ? '#64748B' : '#94A3B8'} />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill={isLight ? '#3B82F6' : '#38BDF8'} />
             </marker>
           </defs>
 
@@ -761,7 +805,7 @@ const SvgGraphRenderer: React.FC<{ graph: GraphSnapshot; isLight: boolean }> = (
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke={isLight ? '#94A3B8' : '#475569'}
+                stroke={isLight ? '#93C5FD' : '#334E7B'}
                 strokeWidth={2}
                 markerEnd={e.directed ? `url(#arrow-${graph.name})` : undefined}
               />
@@ -773,25 +817,33 @@ const SvgGraphRenderer: React.FC<{ graph: GraphSnapshot; isLight: boolean }> = (
             const cIdx = node.colorId && node.colorId > 0 ? node.colorId % palette.length : 0;
             const style = palette[cIdx];
             const isVisitedNoColor = cIdx === 0 && node.visited;
-            const fill = isVisitedNoColor ? (isLight ? '#E0F2FE' : '#0C2D48') : style.fill;
+            const fill = isVisitedNoColor ? (isLight ? '#DBEAFE' : '#0C2D57') : style.fill;
             const stroke = node.active
               ? '#F59E0B'
               : isVisitedNoColor
               ? isLight
-                ? '#0284C7'
+                ? '#2563EB'
                 : '#38BDF8'
               : style.stroke;
 
             return (
               <g key={`gv-${node.id}`} transform={`translate(${pos.x}, ${pos.y})`}>
+                {node.active && (
+                  <circle
+                    r={25}
+                    fill="none"
+                    stroke="rgba(251,191,36,0.45)"
+                    strokeWidth={3.5}
+                  />
+                )}
                 <circle r={19} fill={fill} stroke={stroke} strokeWidth={node.active ? 3.2 : 2} />
                 <text
                   textAnchor="middle"
                   dominantBaseline="central"
                   fill={isVisitedNoColor && !isLight ? '#E0F2FE' : style.text}
-                  fontSize={12}
+                  fontSize={12.5}
                   fontFamily="JetBrains Mono, monospace"
-                  fontWeight={700}
+                  fontWeight={800}
                 >
                   {node.label}
                 </text>
@@ -840,20 +892,26 @@ const HanoiPegsRenderer: React.FC<{
   if (!state) return null;
 
   return (
-    <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Layers className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-amber-100 text-amber-700' : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Tower of Hanoi Pegs ({state.totalDisks} Disks)
           </span>
         </div>
         {state.lastMove && (
           <span
-            className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md border ${
+            className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md border ${
               isLight
-                ? 'text-teal-800 bg-teal-50 border-teal-200'
-                : 'text-teal-300 bg-teal-500/15 border-teal-400/40'
+                ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                : 'text-emerald-200 bg-emerald-500/20 border-emerald-400/45'
             }`}
           >
             Disk {state.lastMove.disk}: {state.lastMove.from} → {state.lastMove.to}
@@ -868,12 +926,12 @@ const HanoiPegsRenderer: React.FC<{
             <div key={pegName} className="flex flex-col items-center">
               <div
                 className={`relative w-full h-32 flex flex-col-reverse items-center justify-start pb-1 border-b-4 rounded-b ${
-                  isLight ? 'border-zinc-400' : 'border-zinc-600'
+                  isLight ? 'border-slate-400' : 'border-slate-500'
                 }`}
               >
                 <div
                   className={`absolute bottom-0 w-1.5 h-28 rounded-t ${
-                    isLight ? 'bg-zinc-300' : 'bg-zinc-700'
+                    isLight ? 'bg-slate-300' : 'bg-slate-600'
                   }`}
                 />
                 {disks.map((d) => {
@@ -885,14 +943,14 @@ const HanoiPegsRenderer: React.FC<{
                       layout
                       transition={{ type: 'spring', stiffness: 320, damping: 24 }}
                       style={{ width: `${widthPct}%` }}
-                      className={`relative z-10 h-5 mb-0.5 rounded-md border font-mono text-[10px] font-bold flex items-center justify-center shadow-2xs ${color}`}
+                      className={`relative z-10 h-5 mb-0.5 rounded-md border font-mono text-[10px] font-extrabold flex items-center justify-center shadow-sm ${color}`}
                     >
                       {d}
                     </motion.div>
                   );
                 })}
               </div>
-              <span className={`mt-1.5 font-mono text-xs font-bold ${isLight ? 'text-zinc-700' : 'text-zinc-300'}`}>
+              <span className={`mt-1.5 font-mono text-xs font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                 Peg {pegName}
               </span>
             </div>
@@ -908,18 +966,24 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
   const numCols = grid.rows[0]?.length ?? 0;
 
   return (
-    <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+    <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex items-center justify-between mb-2.5">
         <div className="flex items-center gap-2">
-          <Grid3X3 className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
-          <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+              isLight ? 'bg-amber-100 text-amber-700' : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+            }`}
+          >
+            <Grid3X3 className="w-4 h-4" />
+          </div>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             {grid.name}
           </span>
           <span
             className={`text-[10px] px-2 py-0.5 rounded-full font-mono border ${
               isLight
-                ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
-                : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400'
+                ? 'bg-slate-100 border-slate-200 text-slate-600'
+                : 'bg-[#162038] border-[#293A5C] text-slate-300'
             }`}
           >
             {grid.rows.length}×{numCols}
@@ -928,10 +992,10 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
         </div>
         {grid.currentCell && (
           <span
-            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+            className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md ${
               isLight
-                ? 'bg-amber-100 text-amber-900'
-                : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                : 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
             }`}
           >
             Cell ({grid.currentCell[0]}, {grid.currentCell[1]})
@@ -941,17 +1005,14 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
 
       <div className="overflow-x-auto flex justify-center">
         <div className="inline-flex flex-col gap-1">
-          {/* Column indices */}
           <div
             className="grid gap-1 pl-6"
-            style={{ gridTemplateColumns: `repeat(${numCols}, minmax(30px, 38px))` }}
+            style={{ gridTemplateColumns: `repeat(${numCols}, minmax(32px, 40px))` }}
           >
             {Array.from({ length: numCols }).map((_, c) => (
               <div
                 key={`ch-${c}`}
-                className={`text-center font-mono text-[9px] font-semibold ${
-                  isLight ? 'text-zinc-400' : 'text-zinc-500'
-                }`}
+                className="text-center font-mono text-[9px] font-bold text-slate-400"
               >
                 {c}
               </div>
@@ -959,14 +1020,11 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
           </div>
 
           <div className="flex items-stretch gap-1">
-            {/* Row indices */}
             <div className="flex flex-col justify-around pr-1">
               {grid.rows.map((_, r) => (
                 <div
                   key={`rh-${r}`}
-                  className={`font-mono text-[9px] font-semibold text-right w-4 ${
-                    isLight ? 'text-zinc-400' : 'text-zinc-500'
-                  }`}
+                  className="font-mono text-[9px] font-bold text-right w-4 text-slate-400"
                 >
                   {r}
                 </div>
@@ -974,10 +1032,10 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
             </div>
 
             <div
-              className={`inline-grid gap-0.5 p-1.5 rounded-xl border ${
-                isLight ? 'bg-[#EAE6DD] border-[#D8D4CB]' : 'bg-[#0D0F12] border-[#262B36]'
+              className={`inline-grid gap-1 p-2 rounded-xl border ${
+                isLight ? 'bg-slate-200/80 border-slate-300' : 'bg-[#070B14] border-[#253556]'
               }`}
-              style={{ gridTemplateColumns: `repeat(${numCols}, minmax(30px, 38px))` }}
+              style={{ gridTemplateColumns: `repeat(${numCols}, minmax(32px, 40px))` }}
             >
               {grid.rows.map((row, r) =>
                 row.map((cell, c) => {
@@ -986,56 +1044,56 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
                   const isDarkSquare = (r + c) % 2 === 1;
 
                   let bg = isLight
-                    ? 'bg-white text-zinc-900'
-                    : 'bg-[#1A1E26] text-zinc-100';
+                    ? 'bg-white text-slate-900'
+                    : 'bg-[#131E36] text-slate-100';
                   if (grid.isChessboard) {
                     bg = isLight
                       ? isDarkSquare
-                        ? 'bg-zinc-300 text-zinc-900'
-                        : 'bg-amber-50 text-zinc-900'
+                        ? 'bg-slate-300 text-slate-900'
+                        : 'bg-amber-50 text-slate-900'
                       : isDarkSquare
-                      ? 'bg-[#181C24] text-zinc-200'
-                      : 'bg-[#262C38] text-zinc-100';
+                      ? 'bg-[#111B30] text-slate-200'
+                      : 'bg-[#213154] text-slate-100';
                   }
                   if (st === 'queen') {
                     bg = isLight
-                      ? 'bg-amber-200 text-amber-950 ring-1 ring-amber-500'
-                      : 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/80';
+                      ? 'bg-gradient-to-br from-amber-200 to-yellow-200 text-amber-950 ring-2 ring-amber-500'
+                      : 'bg-gradient-to-br from-amber-500/35 to-yellow-500/20 text-amber-200 ring-2 ring-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]';
                   } else if (st === 'active') {
                     bg = isLight
-                      ? 'bg-amber-200 text-amber-950 ring-2 ring-amber-500'
-                      : 'bg-amber-500/30 text-amber-100 ring-2 ring-amber-400';
+                      ? 'bg-amber-200 text-amber-950 ring-2 ring-amber-500 viz-active-amber'
+                      : 'bg-amber-500/35 text-amber-100 ring-2 ring-amber-400 viz-active-amber';
                   } else if (st === 'backtrack') {
                     bg = isLight
-                      ? 'bg-rose-200 text-rose-950 ring-1 ring-rose-500'
-                      : 'bg-rose-500/30 text-rose-200 ring-1 ring-rose-400';
+                      ? 'bg-rose-200 text-rose-950 ring-2 ring-rose-500'
+                      : 'bg-rose-500/35 text-rose-100 ring-2 ring-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.35)]';
                   } else if (st === 'visited') {
                     bg = isLight
                       ? 'bg-sky-100 text-sky-900 border border-sky-300'
-                      : 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
+                      : 'bg-sky-500/25 text-sky-200 border border-sky-400/50';
                   } else if (st === 'blocked') {
-                    bg = isLight ? 'bg-zinc-700 text-zinc-300' : 'bg-[#090B0E] text-zinc-600';
+                    bg = isLight ? 'bg-slate-700 text-slate-300' : 'bg-[#04070D] text-slate-600';
                   }
 
                   const sudokuRightBorder =
                     grid.isSudoku && (c === 2 || c === 5)
                       ? isLight
-                        ? 'border-r-2 border-r-zinc-800'
-                        : 'border-r-2 border-r-amber-400/70'
+                        ? 'border-r-2 border-r-slate-800'
+                        : 'border-r-2 border-r-sky-400/80'
                       : '';
                   const sudokuBottomBorder =
                     grid.isSudoku && (r === 2 || r === 5)
                       ? isLight
-                        ? 'border-b-2 border-b-zinc-800'
-                        : 'border-b-2 border-b-amber-400/70'
+                        ? 'border-b-2 border-b-slate-800'
+                        : 'border-b-2 border-b-sky-400/80'
                       : '';
 
                   return (
                     <motion.div
                       key={key}
-                      animate={st === 'active' || st === 'backtrack' ? { scale: [1, 1.07, 1] } : { scale: 1 }}
+                      animate={st === 'active' || st === 'backtrack' ? { scale: [1, 1.08, 1] } : { scale: 1 }}
                       transition={{ duration: 0.2 }}
-                      className={`h-8 flex items-center justify-center font-mono text-xs font-bold rounded-[4px] ${bg} ${sudokuRightBorder} ${sudokuBottomBorder}`}
+                      className={`h-8.5 flex items-center justify-center font-mono text-xs font-extrabold rounded-[5px] ${bg} ${sudokuRightBorder} ${sudokuBottomBorder}`}
                     >
                       {cell === 'Q' || (grid.isChessboard && cell === true) ? (
                         <Crown className={`w-4 h-4 ${isLight ? 'text-amber-700' : 'text-amber-300'}`} />
@@ -1102,7 +1160,6 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
     heapObjects.length > 0 ||
     classHierarchy.length > 0;
 
-  // Compact live primitive/scalar variables (skip arrays/objects already visualized)
   const renderedNames = useMemo(() => {
     const set = new Set<string>();
     arrays.forEach((a) => set.add(a.name));
@@ -1129,12 +1186,12 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         isLight ? 'canvas-dots-light' : 'canvas-dots-dark'
       }`}
     >
-      {/* Always show compact Live Variables Strip when primitive vars exist */}
+      {/* Live Variables Strip */}
       {scalarVars.length > 0 && (
-        <div className={`border rounded-xl px-3.5 py-2.5 ${cardSurface(isLight)}`}>
+        <div className={`rounded-2xl px-4 py-3 ${cardSurface(isLight)}`}>
           <div className="flex items-center gap-2 mb-2">
-            <Variable className={`w-3.5 h-3.5 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-            <span className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-zinc-600' : 'text-zinc-400'}`}>
+            <Variable className={`w-3.5 h-3.5 ${isLight ? 'text-blue-600' : 'text-sky-400'}`} />
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
               Live Variables
             </span>
           </div>
@@ -1144,15 +1201,15 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 key={k}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-xs ${
                   isLight
-                    ? 'bg-[#FAF9F6] border-[#E5E2DC]'
-                    : 'bg-[#1A1E26] border-[#2C323F]'
+                    ? 'bg-blue-50/70 border-blue-200'
+                    : 'bg-[#121D36] border-[#293C64]'
                 }`}
               >
-                <span className={isLight ? 'text-sky-700 font-semibold' : 'text-sky-300 font-semibold'}>
+                <span className={isLight ? 'text-blue-700 font-bold' : 'text-sky-300 font-bold'}>
                   {k}
                 </span>
-                <span className={isLight ? 'text-zinc-400' : 'text-zinc-500'}>=</span>
-                <span className={`font-bold ${isLight ? 'text-amber-800' : 'text-amber-300'}`}>{v}</span>
+                <span className="text-slate-400">=</span>
+                <span className={`font-extrabold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>{v}</span>
               </div>
             ))}
           </div>
@@ -1181,14 +1238,20 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
 
       {/* 1D Arrays with Pointer Badges */}
       {arrays.map((arr, idx) => (
-        <div key={`arr-${arr.name}-${idx}`} className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+        <div key={`arr-${arr.name}-${idx}`} className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <Table className={`w-4 h-4 ${isLight ? 'text-sky-700' : 'text-sky-400'}`} />
-              <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  isLight ? 'bg-blue-100 text-blue-700' : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                }`}
+              >
+                <Table className="w-4 h-4" />
+              </div>
+              <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {arr.name}[]
               </span>
-              <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+              <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                 len = {arr.values.length}
               </span>
             </div>
@@ -1197,7 +1260,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 {Object.entries(arr.pointers).map(([pName, pIdx]) => (
                   <span
                     key={pName}
-                    className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md ${pointerPillStyle(
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${pointerPillStyle(
                       pName,
                       isLight
                     )}`}
@@ -1217,29 +1280,33 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 .map(([pName]) => pName);
 
               let cellClass = isLight
-                ? 'bg-[#FAF9F6] border-zinc-300 text-zinc-900'
-                : 'bg-[#1A1E26] border-[#2E3543] text-zinc-100';
+                ? 'bg-slate-50 border-slate-300 text-slate-900'
+                : 'bg-[#131E36] border-[#2B3D63] text-slate-100';
               if (h === 'active') {
                 cellClass = isLight
-                  ? 'bg-amber-100 border-amber-500 text-amber-950'
-                  : 'bg-amber-500/20 border-amber-400 text-amber-200';
+                  ? 'bg-amber-100 border-amber-500 text-amber-950 viz-active-amber'
+                  : 'bg-amber-500/25 border-amber-400 text-amber-200 viz-active-amber';
               } else if (h === 'backtrack') {
                 cellClass = isLight
                   ? 'bg-rose-100 border-rose-500 text-rose-950'
-                  : 'bg-rose-500/20 border-rose-400 text-rose-200';
+                  : 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.3)]';
               } else if (h === 'pivot') {
                 cellClass = isLight
                   ? 'bg-violet-100 border-violet-500 text-violet-950'
-                  : 'bg-violet-500/20 border-violet-400 text-violet-200';
+                  : 'bg-violet-500/25 border-violet-400 text-violet-200 shadow-[0_0_12px_rgba(167,139,250,0.3)]';
               } else if (h === 'sorted') {
                 cellClass = isLight
-                  ? 'bg-teal-100 border-teal-500 text-teal-950'
-                  : 'bg-teal-500/20 border-teal-400 text-teal-200';
+                  ? 'bg-emerald-100 border-emerald-500 text-emerald-950'
+                  : 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.28)]';
+              } else if (ptrsHere.length > 0) {
+                cellClass = isLight
+                  ? 'bg-blue-50 border-blue-400 text-blue-950'
+                  : 'bg-sky-500/20 border-sky-400 text-sky-100';
               }
 
               return (
                 <div key={cIdx} className="flex flex-col items-center">
-                  <div className="min-h-[22px] flex flex-col items-center justify-end mb-1">
+                  <div className="min-h-[24px] flex flex-col items-center justify-end mb-1">
                     {ptrsHere.length > 0 && (
                       <div className="flex flex-wrap justify-center gap-0.5">
                         {ptrsHere.map((pn) => (
@@ -1258,11 +1325,11 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                   </div>
                   <motion.div
                     animate={h ? { scale: [1, 1.07, 1] } : { scale: 1 }}
-                    className={`min-w-[40px] h-10 px-2.5 rounded-lg border-2 flex items-center justify-center font-mono text-xs font-bold ${cellClass}`}
+                    className={`min-w-[42px] h-10 px-2.5 rounded-xl border-2 flex items-center justify-center font-mono text-xs font-extrabold ${cellClass}`}
                   >
                     {String(val)}
                   </motion.div>
-                  <span className={`text-[9px] font-mono mt-1 ${isLight ? 'text-zinc-500' : 'text-zinc-500'}`}>
+                  <span className="text-[9px] font-mono mt-1 text-slate-500">
                     {cIdx}
                   </span>
                 </div>
@@ -1274,17 +1341,23 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
 
       {/* StringBuilder Mutable Buffer Visualizer */}
       {stringBuilders.length > 0 && (
-        <div className={`border rounded-xl p-3.5 space-y-2.5 ${cardSurface(isLight)}`}>
+        <div className={`rounded-2xl p-4 space-y-2.5 ${cardSurface(isLight)}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Wrench className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-              <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  isLight ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                }`}
+              >
+                <Wrench className="w-4 h-4" />
+              </div>
+              <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 StringBuilder Mutable Buffer
               </span>
             </div>
             <span
-              className={`text-[10px] font-mono font-semibold ${
-                isLight ? 'text-teal-700' : 'text-teal-300'
+              className={`text-[10px] font-mono font-bold ${
+                isLight ? 'text-emerald-700' : 'text-emerald-300'
               }`}
             >
               Mutates In-Place (Same Heap Address)
@@ -1296,20 +1369,22 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
             return (
               <div
                 key={`${sb.varName}-${sb.addressLabel}`}
-                className={`rounded-xl border p-3 space-y-2 ${
-                  isLight ? 'bg-teal-50/40 border-teal-200' : 'bg-teal-950/20 border-teal-500/35'
+                className={`rounded-xl border p-3 space-y-2.5 ${
+                  isLight
+                    ? 'bg-gradient-to-br from-emerald-50/70 to-teal-50/40 border-emerald-200'
+                    : 'bg-gradient-to-br from-emerald-950/35 to-teal-950/20 border-emerald-500/40'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                       {sb.varName}
                     </span>
                     <span
                       className={`text-[10px] font-mono px-2 py-0.5 rounded-md font-bold ${
                         isLight
-                          ? 'bg-teal-600 text-white'
-                          : 'bg-teal-500/30 text-teal-200 border border-teal-400/50'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/60'
                       }`}
                     >
                       {sb.addressLabel}
@@ -1318,50 +1393,54 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                       <span
                         className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
                           isLight
-                            ? 'bg-white border-teal-300 text-teal-800'
-                            : 'bg-[#1A1E26] border-teal-500/40 text-teal-300'
+                            ? 'bg-white border-emerald-300 text-emerald-800'
+                            : 'bg-[#0F1B2B] border-emerald-500/45 text-emerald-200'
                         }`}
                       >
                         last: {sb.lastOp}
                       </span>
                     )}
                   </div>
-                  <span className={`text-[10px] font-mono font-bold ${isLight ? 'text-zinc-700' : 'text-zinc-300'}`}>
+                  <span className={`text-[10px] font-mono font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                     len = {sb.length} / cap = {sb.capacity} ({pct}%)
                   </span>
                 </div>
 
-                <div className={`h-1.5 w-full rounded-full overflow-hidden ${isLight ? 'bg-zinc-200' : 'bg-[#262B36]'}`}>
+                <div className={`h-2 w-full rounded-full overflow-hidden ${isLight ? 'bg-emerald-100' : 'bg-[#101C2C]'}`}>
                   <div
-                    className={`h-full transition-all duration-300 ${isLight ? 'bg-teal-600' : 'bg-teal-400'}`}
+                    className={`h-full transition-all duration-300 ${
+                      isLight
+                        ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                        : 'bg-gradient-to-r from-emerald-400 to-cyan-400'
+                    }`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>
 
-                <div className="flex flex-wrap gap-1 pt-0.5">
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {Array.from({ length: Math.min(previewSlots, 32) }).map((_, i) => {
                     const ch = i < sb.length ? sb.text[i] : null;
                     return (
                       <div key={i} className="flex flex-col items-center">
                         <div
-                          className={`w-7 h-7 rounded-md border flex items-center justify-center font-mono text-xs font-bold ${
+                          className={`w-7.5 h-7.5 rounded-lg border-2 flex items-center justify-center font-mono text-xs font-extrabold ${
                             ch !== null
                               ? isLight
-                                ? 'bg-teal-100 border-teal-400 text-teal-950'
-                                : 'bg-teal-500/20 border-teal-400/70 text-teal-200'
+                                ? 'bg-white border-emerald-400 text-emerald-950'
+                                : 'bg-emerald-500/20 border-emerald-400/75 text-emerald-100'
                               : isLight
-                              ? 'bg-white/80 border-dashed border-zinc-300 text-zinc-400'
-                              : 'bg-[#1A1E26]/60 border-dashed border-[#2E3543] text-zinc-600'
+                              ? 'bg-white/60 border-dashed border-slate-300 text-slate-400'
+                              : 'bg-[#0B1324] border-dashed border-[#2A3A5A] text-slate-600'
                           }`}
                         >
                           {ch === ' ' ? '␣' : ch ?? '·'}
                         </div>
-                        <span className="text-[9px] font-mono text-zinc-500">{i}</span>
+                        <span className="text-[9px] font-mono text-slate-500">{i}</span>
                       </div>
                     );
                   })}
                   {sb.capacity > 32 && (
-                    <span className="self-center text-[10px] font-mono text-zinc-500 ml-1">
+                    <span className="self-center text-[10px] font-mono text-slate-500 ml-1">
                       +{sb.capacity - 32} more slots
                     </span>
                   )}
@@ -1372,7 +1451,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         </div>
       )}
 
-      {/* Strings (Grouped by Pool vs Heap with Character Pointers) */}
+      {/* Strings */}
       {strings.length > 0 && (
         <StringMemoryRenderer strings={strings} pointers={pointers} isLight={isLight} />
       )}
@@ -1386,7 +1465,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         />
       )}
 
-      {/* Collections: Stacks, Queues, PriorityQueues, Lists, Sets */}
+      {/* Collections */}
       {lists.map((list, idx) => {
         const isStack = list.name.includes('(Stack)');
         const isQueue = list.name.includes('ArrayDeque') || list.name.includes('Queue');
@@ -1394,21 +1473,27 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         const isLinked = list.name.includes('(LinkedList)');
 
         return (
-          <div key={`list-${list.name}-${idx}`} className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+          <div key={`list-${list.name}-${idx}`} className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="flex items-center gap-2">
-                <List className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
-                <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                    isLight ? 'bg-blue-100 text-blue-700' : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+                  }`}
+                >
+                  <List className="w-4 h-4" />
+                </div>
+                <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   {list.name}
                 </span>
-                <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   size = {list.items.length}
                 </span>
               </div>
               {isStack && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    isLight ? 'bg-amber-100 text-amber-900' : 'bg-amber-500/20 text-amber-300'
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                    isLight ? 'bg-amber-100 text-amber-900' : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
                   }`}
                 >
                   LIFO • TOP → right
@@ -1416,8 +1501,8 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
               )}
               {isQueue && !isHeap && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    isLight ? 'bg-sky-100 text-sky-900' : 'bg-sky-500/20 text-sky-300'
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                    isLight ? 'bg-sky-100 text-sky-900' : 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
                   }`}
                 >
                   FIFO • FRONT → REAR
@@ -1425,8 +1510,8 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
               )}
               {isHeap && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    isLight ? 'bg-violet-100 text-violet-900' : 'bg-violet-500/20 text-violet-300'
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                    isLight ? 'bg-violet-100 text-violet-900' : 'bg-violet-500/20 text-violet-200 border border-violet-400/40'
                   }`}
                 >
                   HEAP • TOP = {list.items[0] ?? '∅'}
@@ -1435,11 +1520,11 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
             </div>
 
             {list.items.length === 0 ? (
-              <span className="text-xs font-mono text-zinc-500">[ empty ]</span>
+              <span className="text-xs font-mono text-slate-500">[ empty ]</span>
             ) : (
               <div className="flex flex-wrap items-center gap-1.5">
                 {isQueue && !isHeap && (
-                  <span className={`text-[10px] font-mono font-bold mr-1 ${isLight ? 'text-sky-700' : 'text-sky-400'}`}>
+                  <span className={`text-[10px] font-mono font-extrabold mr-1 ${isLight ? 'text-blue-700' : 'text-sky-300'}`}>
                     FRONT
                   </span>
                 )}
@@ -1449,26 +1534,26 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                   return (
                     <React.Fragment key={i}>
                       <div
-                        className={`px-2.5 py-1.5 rounded-lg border font-mono text-xs font-bold transition ${
+                        className={`px-3 py-1.5 rounded-lg border-2 font-mono text-xs font-extrabold transition ${
                           isTopItem
                             ? isLight
-                              ? 'bg-amber-100 border-amber-400 text-amber-950'
-                              : 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              ? 'bg-amber-100 border-amber-500 text-amber-950'
+                              : 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
                             : isLight
-                            ? 'bg-teal-50 border-teal-200 text-teal-900'
-                            : 'bg-[#1A1E26] border-teal-500/35 text-teal-200'
+                            ? 'bg-blue-50 border-blue-200 text-blue-900'
+                            : 'bg-[#131E36] border-[#2B3D63] text-sky-100'
                         }`}
                       >
                         {item}
                       </div>
                       {isLinked && i < list.items.length - 1 && (
-                        <ArrowLeftRight className={`w-3.5 h-3.5 ${isLight ? 'text-zinc-400' : 'text-zinc-500'}`} />
+                        <ArrowLeftRight className={`w-3.5 h-3.5 ${isLight ? 'text-blue-500' : 'text-sky-400'}`} />
                       )}
                     </React.Fragment>
                   );
                 })}
                 {isQueue && !isHeap && (
-                  <span className={`text-[10px] font-mono font-bold ml-1 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                  <span className={`text-[10px] font-mono font-bold ml-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                     REAR
                   </span>
                 )}
@@ -1480,15 +1565,21 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
 
       {/* HashMaps, TreeMaps & DP Memo Tables */}
       {memoTables.map((memo, idx) => (
-        <div key={`memo-${memo.name}-${idx}`} className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+        <div key={`memo-${memo.name}-${idx}`} className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
           <div className="flex items-center gap-2 mb-2.5">
-            <Cpu className={`w-4 h-4 ${isLight ? 'text-violet-700' : 'text-violet-400'}`} />
-            <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                isLight ? 'bg-violet-100 text-violet-700' : 'bg-violet-500/20 text-violet-300 border border-violet-400/30'
+              }`}
+            >
+              <Cpu className="w-4 h-4" />
+            </div>
+            <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {memo.name}
             </span>
           </div>
           {memo.entries.length === 0 ? (
-            <span className="text-xs font-mono text-zinc-500">{'{ empty }'}</span>
+            <span className="text-xs font-mono text-slate-500">{'{ empty }'}</span>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {memo.entries.map((e, i) => (
@@ -1496,15 +1587,15 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                   key={i}
                   className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs font-mono ${
                     isLight
-                      ? 'bg-violet-50/70 border-violet-200'
-                      : 'bg-violet-500/10 border-violet-500/35'
+                      ? 'bg-violet-50 border-violet-200'
+                      : 'bg-violet-500/15 border-violet-400/40'
                   }`}
                 >
-                  <span className={isLight ? 'text-violet-800 font-semibold' : 'text-violet-300 font-semibold'}>
+                  <span className={isLight ? 'text-violet-800 font-bold' : 'text-violet-300 font-bold'}>
                     {e.key}
                   </span>
-                  <span className={isLight ? 'text-zinc-400 mx-1' : 'text-zinc-500 mx-1'}>→</span>
-                  <span className={`font-bold ${isLight ? 'text-amber-800' : 'text-amber-200'}`}>{e.value}</span>
+                  <span className="text-slate-400 mx-1">→</span>
+                  <span className={`font-extrabold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>{e.value}</span>
                 </div>
               ))}
             </div>
@@ -1512,17 +1603,23 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         </div>
       ))}
 
-      {/* Class Hierarchy & Polymorphism Blueprint */}
+      {/* Class Hierarchy & Types */}
       {classHierarchy.length > 0 && (
-        <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+        <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <Boxes className={`w-4 h-4 ${isLight ? 'text-violet-700' : 'text-violet-400'}`} />
-              <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  isLight ? 'bg-violet-100 text-violet-700' : 'bg-violet-500/20 text-violet-300 border border-violet-400/30'
+                }`}
+              >
+                <Boxes className="w-4 h-4" />
+              </div>
+              <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 Class Hierarchy &amp; Types
               </span>
             </div>
-            <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+            <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {classHierarchy.length} types
             </span>
           </div>
@@ -1531,14 +1628,14 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
               <motion.div
                 key={cls.name}
                 animate={cls.activeExecution ? { scale: [1, 1.02, 1] } : { scale: 1 }}
-                className={`rounded-xl border p-2.5 transition ${
+                className={`rounded-xl border-2 p-2.5 transition ${
                   cls.activeExecution
                     ? isLight
                       ? 'bg-violet-50 border-violet-500 ring-1 ring-violet-300'
-                      : 'bg-violet-500/15 border-violet-400 ring-1 ring-violet-400/40'
+                      : 'bg-violet-500/20 border-violet-400 shadow-[0_0_14px_rgba(167,139,250,0.28)]'
                     : isLight
-                    ? 'bg-[#FAF9F6] border-[#E5E2DC]'
-                    : 'bg-[#1A1E26] border-[#2C323F]'
+                    ? 'bg-slate-50 border-slate-200'
+                    : 'bg-[#121B30] border-[#253556]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1548,19 +1645,19 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                         cls.isInterface
                           ? isLight
                             ? 'bg-sky-100 text-sky-800'
-                            : 'bg-sky-500/20 text-sky-300'
+                            : 'bg-sky-500/25 text-sky-200'
                           : cls.isAbstract
                           ? isLight
                             ? 'bg-amber-100 text-amber-800'
-                            : 'bg-amber-500/20 text-amber-300'
+                            : 'bg-amber-500/25 text-amber-200'
                           : isLight
                           ? 'bg-violet-100 text-violet-800'
-                          : 'bg-violet-500/20 text-violet-300'
+                          : 'bg-violet-500/25 text-violet-200'
                       }`}
                     >
                       {cls.isInterface ? 'interface' : cls.isAbstract ? 'abstract' : 'class'}
                     </span>
-                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                       {cls.name}
                     </span>
                   </div>
@@ -1577,8 +1674,8 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                       <span
                         className={`px-1.5 py-0.5 rounded border ${
                           isLight
-                            ? 'bg-teal-50 border-teal-200 text-teal-800'
-                            : 'bg-teal-500/15 border-teal-400/40 text-teal-300'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
                         }`}
                       >
                         extends {cls.superClass}
@@ -1589,7 +1686,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                         className={`px-1.5 py-0.5 rounded border ${
                           isLight
                             ? 'bg-sky-50 border-sky-200 text-sky-800'
-                            : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                            : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
                         }`}
                       >
                         implements {cls.interfaces.join(', ')}
@@ -1599,7 +1696,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 )}
 
                 {cls.fields.length > 0 && (
-                  <div className={`text-[10px] font-mono truncate ${isLight ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                  <div className={`text-[10px] font-mono truncate ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                     Fields: {cls.fields.join(', ')}
                   </div>
                 )}
@@ -1616,15 +1713,21 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
 
       {/* JVM Heap Objects & Stack References */}
       {heapObjects.length > 0 && (
-        <div className={`border rounded-xl p-3.5 ${cardSurface(isLight)}`}>
+        <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <Box className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
-              <span className={`font-mono text-xs font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  isLight ? 'bg-amber-100 text-amber-700' : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                }`}
+              >
+                <Box className="w-4 h-4" />
+              </div>
+              <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 Heap Objects &amp; References
               </span>
             </div>
-            <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+            <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {heapObjects.length} live instance{heapObjects.length > 1 ? 's' : ''}
             </span>
           </div>
@@ -1633,29 +1736,29 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
               <motion.div
                 key={obj.id}
                 layout
-                className={`rounded-xl border p-2.5 ${
+                className={`rounded-xl border-2 p-2.5 ${
                   obj.isActiveThis
                     ? isLight
-                      ? 'bg-amber-50/80 border-amber-500 ring-1 ring-amber-300'
-                      : 'bg-amber-500/10 border-amber-400 ring-1 ring-amber-400/40'
+                      ? 'bg-amber-50 border-amber-500 viz-active-amber'
+                      : 'bg-amber-500/15 border-amber-400 viz-active-amber'
                     : isLight
-                    ? 'bg-[#FAF9F6] border-[#E5E2DC]'
-                    : 'bg-[#1A1E26] border-[#2C323F]'
+                    ? 'bg-slate-50 border-slate-200'
+                    : 'bg-[#121B30] border-[#253556]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                       {obj.label}
                     </span>
                     {obj.inheritanceChain.length > 1 && (
-                      <span className={`text-[10px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                      <span className="text-[10px] font-mono text-slate-400">
                         ({obj.inheritanceChain.join(' → ')})
                       </span>
                     )}
                   </div>
                   {obj.isActiveThis && (
-                    <span className="text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-amber-500 text-zinc-950">
+                    <span className="text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-amber-500 text-slate-950">
                       this
                     </span>
                   )}
@@ -1668,8 +1771,8 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                         key={ref}
                         className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
                           isLight
-                            ? 'bg-sky-50 border-sky-200 text-sky-800'
-                            : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                            ? 'bg-blue-50 border-blue-200 text-blue-800'
+                            : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
                         }`}
                       >
                         ref: {ref} →
@@ -1679,17 +1782,17 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 )}
 
                 {obj.fields.length === 0 ? (
-                  <div className="text-[10px] font-mono text-zinc-500 italic">(no instance fields)</div>
+                  <div className="text-[10px] font-mono text-slate-500 italic">(no instance fields)</div>
                 ) : (
                   <div className="space-y-1">
                     {obj.fields.map((f) => (
                       <div
                         key={f.name}
                         className={`flex items-center justify-between px-2 py-1 rounded border text-[11px] font-mono ${
-                          isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+                          isLight ? 'bg-white border-slate-200' : 'bg-[#0B1120] border-[#1E2B45]'
                         }`}
                       >
-                        <span className={isLight ? 'text-zinc-600' : 'text-zinc-400'}>{f.name}</span>
+                        <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>{f.name}</span>
                         <span
                           className={`font-bold ${
                             f.isRef
@@ -1697,8 +1800,8 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                                 ? 'text-violet-700'
                                 : 'text-violet-300'
                               : isLight
-                              ? 'text-teal-700'
-                              : 'text-teal-300'
+                              ? 'text-emerald-700'
+                              : 'text-emerald-300'
                           }`}
                         >
                           {f.value}
@@ -1713,14 +1816,14 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         </div>
       )}
 
-      {/* Empty fallback when no structures and no scalar vars yet */}
+      {/* Empty fallback */}
       {!hasAny && scalarVars.length === 0 && (
-        <div className={`border rounded-xl p-6 text-center ${cardSurface(isLight)}`}>
-          <p className={`text-sm font-bold mb-1 ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+        <div className={`rounded-2xl p-6 text-center ${cardSurface(isLight)}`}>
+          <p className={`text-sm font-bold mb-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Ready to Visualize
           </p>
-          <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-            Step forward or press Play to watch variables, data structures, objects, and execution flow update in real time.
+          <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            Step forward or press Play to watch variables, data structures, objects, and execution flow light up in real time.
           </p>
         </div>
       )}

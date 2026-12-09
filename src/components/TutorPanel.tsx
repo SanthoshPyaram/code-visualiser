@@ -90,13 +90,13 @@ export const TutorPanel: React.FC<TutorPanelProps> = ({
   return (
     <div
       className={`flex flex-col h-full overflow-hidden ${
-        isLight ? 'bg-[#FAF9F6]' : 'bg-[#0D0F12]'
+        isLight ? 'canvas-dots-light' : 'canvas-dots-dark'
       }`}
     >
       {/* Current Step Highlight Card */}
       <div
         className={`p-3 border-b shrink-0 ${
-          isLight ? 'border-[#E5E2DC] bg-white' : 'border-[#262B36] bg-[#13161B]'
+          isLight ? 'border-[#DCE5F5] bg-white' : 'border-[#1E2B45] bg-[#0F172A]'
         }`}
       >
         <div className={`rounded-xl border p-3.5 ${isLight ? badge.lightBg : badge.darkBg}`}>
@@ -109,13 +109,13 @@ export const TutorPanel: React.FC<TutorPanelProps> = ({
               {badge.icon}
               {badge.label}
             </span>
-            <span className="text-[11px] font-mono text-zinc-500">
+            <span className="text-[11px] font-mono text-slate-500">
               Step {currentStepIndex + 1} / {steps.length}
             </span>
           </div>
           <p
             className={`text-sm leading-relaxed font-medium ${
-              isLight ? 'text-zinc-900' : 'text-zinc-100'
+              isLight ? 'text-slate-900' : 'text-slate-100'
             }`}
           >
             {current.explanation}
@@ -125,7 +125,7 @@ export const TutorPanel: React.FC<TutorPanelProps> = ({
 
       {/* Scrollable Execution Story */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1.5">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
           Execution Timeline
         </div>
         {recent.map((st) => {
@@ -137,14 +137,14 @@ export const TutorPanel: React.FC<TutorPanelProps> = ({
               className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition cursor-pointer ${
                 isCur
                   ? isLight
-                    ? 'bg-amber-50 border-amber-400 text-zinc-900 shadow-2xs'
-                    : 'bg-[#1A1E26] border-amber-400/60 text-zinc-100'
+                    ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-xs'
+                    : 'bg-[#131E36] border-amber-400/70 text-white shadow-[0_0_12px_rgba(251,191,36,0.18)]'
                   : isLight
-                  ? 'bg-white border-[#E5E2DC] text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
-                  : 'bg-[#13161B] border-[#262B36] text-zinc-400 hover:bg-[#1A1E26] hover:text-zinc-200'
+                  ? 'bg-white border-[#DCE5F5] text-slate-600 hover:bg-blue-50/40 hover:text-slate-900'
+                  : 'bg-[#0F172A] border-[#1E2B45] text-slate-400 hover:bg-[#131E36] hover:text-slate-200'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 mb-0.5">
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 mb-0.5">
                 <span>Step {st.stepIndex + 1} • Line {st.line}</span>
                 <span className="uppercase">{st.highlightType}</span>
               </div>
