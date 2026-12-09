@@ -508,28 +508,57 @@ function executeCompiledProgram(
     return out;
   }
 
-  function extractLinkedList(head: JavaObject, name: string, activeIds: Set<number>): LinkedListSnapshot | null {
+  function extractLinkedList(
+    head: JavaObject,
+    name: string,
+    activeIds: Set<number>,
+    nodePtrMap: Map<number, string[]>
+  ): { snapshot: LinkedListSnapshot; visitedIds: number[] } | null {
     if (!('next' in head.fields) && !('val' in head.fields) && !('data' in head.fields)) return null;
     if ('left' in head.fields || 'right' in head.fields) return null;
     const nodes: LinkedListNodeSnapshot[] = [];
     const seen = new Set<number>();
+    const visitedIds: number[] = [];
+    let isDoubly = false;
+    let cycleToId: string | undefined;
     let cur: JavaVal = head;
-    while (isJavaObjectKind<JavaObject>(cur, 'object') && !seen.has(cur.id) && nodes.length < 25) {
+    while (isJavaObjectKind<JavaObject>(cur, 'object') && nodes.length < 25) {
+      if (seen.has(cur.id)) {
+        cycleToId = String(cur.id);
+        break;
+      }
       seen.add(cur.id);
+      visitedIds.push(cur.id);
+      if ('prev' in cur.fields) isDoubly = true;
       const v = 'val' in cur.fields ? cur.fields.val : 'data' in cur.fields ? cur.fields.data : cur.id;
-      nodes.push({ id: String(cur.id), val: formatDisplayVal(v, 14), active: activeIds.has(cur.id) });
+      const ptrs = nodePtrMap.get(cur.id);
+      nodes.push({
+        id: String(cur.id),
+        val: formatDisplayVal(v, 14),
+        active: activeIds.has(cur.id),
+        pointers: ptrs && ptrs.length > 0 ? ptrs : undefined,
+      });
       cur = cur.fields.next ?? null;
     }
-    return { name, nodes };
+    return {
+      snapshot: { name, nodes, isDoubly: isDoubly || undefined, cycleToId },
+      visitedIds,
+    };
   }
 
-  function extractBinaryTree(root: JavaObject, name: string, activeIds: Set<number>): BinaryTreeSnapshot | null {
+  function extractBinaryTree(
+    root: JavaObject,
+    name: string,
+    activeIds: Set<number>
+  ): { snapshot: BinaryTreeSnapshot; visitedIds: number[] } | null {
     if (!('left' in root.fields) && !('right' in root.fields)) return null;
     const seen = new Set<number>();
+    const visitedIds: number[] = [];
     let foundActiveId: string | undefined;
     const walk = (node: JavaVal, depth: number): BinaryTreeNodeSnapshot | undefined => {
       if (!isJavaObjectKind<JavaObject>(node, 'object') || seen.has(node.id) || depth > 7) return undefined;
       seen.add(node.id);
+      visitedIds.push(node.id);
       const isActive = activeIds.has(node.id);
       if (isActive && !foundActiveId) foundActiveId = String(node.id);
       const v = 'val' in node.fields ? node.fields.val : 'data' in node.fields ? node.fields.data : node.id;
@@ -541,7 +570,7 @@ function executeCompiledProgram(
         right: walk(node.fields.right ?? null, depth + 1),
       };
     };
-    return { name, root: walk(root, 0), activeNodeId: foundActiveId };
+    return { snapshot: { name, root: walk(root, 0), activeNodeId: foundActiveId }, visitedIds };
   }
 
   function extractDataStructures(): DataStructureSnapshot {
@@ -559,19 +588,30 @@ function executeCompiledProgram(
 
     const activeFrame = frames[frames.length - 1];
 
-    // Build class hierarchy snapshot if multiple classes / OOP constructs exist
+    const DS_NODE_FIELDS = new Set(['val', 'data', 'next', 'prev', 'left', 'right']);
+    const isPureDsNodeClass = (c: ClassIR) =>
+      !c.superClass &&
+      c.interfaces.length === 0 &&
+      !c.isAbstract &&
+      !c.isInterface &&
+      c.fields.length > 0 &&
+      c.fields.every((f) => DS_NODE_FIELDS.has(f.name)) &&
+      c.fields.some((f) => f.name === 'next' || f.name === 'left' || f.name === 'right');
+
+    // Build class hierarchy snapshot if multiple classes / OOP constructs exist (skip pure LinkedList/Tree Node boilerplate)
     const uniqueUserClasses = Array.from(new Set(Object.values(program.classes))).filter(
       (c) => c.name !== '__Entry' && !c.name.startsWith('__Anon_')
     );
     const hasOopRelations = uniqueUserClasses.some(
       (c) =>
-        Boolean(c.superClass) ||
-        c.interfaces.length > 0 ||
-        c.isAbstract ||
-        c.isInterface ||
-        Boolean(c.packageName) ||
-        c.constructors.length > 0 ||
-        c.fields.some((f) => !f.isStatic)
+        !isPureDsNodeClass(c) &&
+        (Boolean(c.superClass) ||
+          c.interfaces.length > 0 ||
+          c.isAbstract ||
+          c.isInterface ||
+          Boolean(c.packageName) ||
+          c.constructors.length > 0 ||
+          c.fields.some((f) => !f.isStatic))
     );
     if (hasOopRelations) {
       for (const c of uniqueUserClasses) {
@@ -652,6 +692,57 @@ function executeCompiledProgram(
         : undefined;
 
     const seenObjects = new Set<object>();
+    const visualizedDsNodeIds = new Set<number>();
+    const llCandidates: Array<{ name: string; obj: JavaObject }> = [];
+    const llNodePointerMap = new Map<number, string[]>();
+    const llNullPointers: string[] = [];
+    const llClassNames = new Set<string>();
+
+    for (const [name, entry] of seenVars.entries()) {
+      const val = entry.val;
+      if (
+        isJavaObjectKind<JavaObject>(val, 'object') &&
+        ('next' in val.fields || 'val' in val.fields || 'data' in val.fields) &&
+        !('left' in val.fields || 'right' in val.fields)
+      ) {
+        llClassNames.add(val.className);
+        llCandidates.push({ name, obj: val });
+        const arr = llNodePointerMap.get(val.id) ?? [];
+        if (!arr.includes(name)) arr.push(name);
+        llNodePointerMap.set(val.id, arr);
+      }
+    }
+    for (const [name, entry] of seenVars.entries()) {
+      if (entry.val === null && (llClassNames.has(entry.type) || /node/i.test(entry.type))) {
+        llNullPointers.push(name);
+      }
+    }
+
+    // Prioritize primary list head variables (`head`, `list`, `a`, `b`, `rev`, `newHead`, etc.) before cursors (`curr`, `prev`, `temp`)
+    const llPriority = (n: string) => {
+      const low = n.toLowerCase();
+      if (low === 'head' || low === 'root' || low === 'list') return 0;
+      if (low === 'newhead' || low === 'rev' || low === 'merged' || low === 'a' || low === 'b' || low === 'l1' || low === 'l2') return 1;
+      if (low === 'curr' || low === 'cur' || low === 'prev' || low === 'next' || low === 'temp' || low === 'slow' || low === 'fast') return 3;
+      return 2;
+    };
+    llCandidates.sort((x, y) => llPriority(x.name) - llPriority(y.name));
+
+    const coveredLlIds = new Set<number>();
+    for (const cand of llCandidates) {
+      if (coveredLlIds.has(cand.obj.id)) continue;
+      const extracted = extractLinkedList(cand.obj, cand.name, activeObjIds, llNodePointerMap);
+      if (extracted && extracted.snapshot.nodes.length > 0) {
+        if (linkedLists.length === 0 && llNullPointers.length > 0) {
+          extracted.snapshot.nullPointers = llNullPointers;
+        }
+        linkedLists.push(extracted.snapshot);
+        for (const id of extracted.visitedIds) {
+          coveredLlIds.add(id);
+          visualizedDsNodeIds.add(id);
+        }
+      }
+    }
 
     for (const [name, entry] of seenVars.entries()) {
       const val = entry.val;
@@ -863,10 +954,11 @@ function executeCompiledProgram(
         });
         memoTables.push({ name: `${name} (${val.subtype ?? 'HashMap'})`, entries });
       } else if (isJavaObjectKind<JavaObject>(val, 'object')) {
-        const ll = !seenObjects.has(val) ? extractLinkedList(val, name, activeObjIds) : null;
-        if (ll && ll.nodes.length > 0) linkedLists.push(ll);
         const bt = !seenObjects.has(val) ? extractBinaryTree(val, name, activeObjIds) : null;
-        if (bt && bt.root) binaryTrees.push(bt);
+        if (bt && bt.snapshot.root) {
+          binaryTrees.push(bt.snapshot);
+          for (const id of bt.visitedIds) visualizedDsNodeIds.add(id);
+        }
         seenObjects.add(val);
       }
     }
@@ -916,6 +1008,10 @@ function executeCompiledProgram(
 
     // Omit standard linked-list/tree nodes if the dedicated BinaryTree/LinkedList renderer already handles plain `Node` unless custom OOP fields exist
     for (const { obj, refs } of objRefsMap.values()) {
+      const isPlainDsNode =
+        visualizedDsNodeIds.has(obj.id) &&
+        Object.keys(obj.fields).every((fn) => DS_NODE_FIELDS.has(fn));
+      if (isPlainDsNode) continue;
       const chain = getInheritanceChain(obj.className);
       heapObjects.push({
         id: obj.id,
@@ -944,6 +1040,7 @@ function executeCompiledProgram(
       stringBuilders,
       heapObjects,
       classHierarchy,
+      pointers: Object.keys(pointers).length > 0 ? pointers : undefined,
     };
   }
 

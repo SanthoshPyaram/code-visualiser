@@ -72,11 +72,15 @@ export interface LinkedListNodeSnapshot {
   id: string;
   val: string;
   active?: boolean;
+  pointers?: string[];
 }
 
 export interface LinkedListSnapshot {
   name: string;
   nodes: LinkedListNodeSnapshot[];
+  isDoubly?: boolean;
+  cycleToId?: string;
+  nullPointers?: string[];
 }
 
 export interface BinaryTreeNodeSnapshot {
@@ -170,6 +174,7 @@ export interface DataStructureSnapshot {
   stringBuilders: StringBuilderSnapshot[];
   heapObjects: HeapObjectSnapshot[];
   classHierarchy: ClassHierarchySnapshot[];
+  pointers?: Record<string, number>;
 }
 
 export interface ReturnFlightEvent {

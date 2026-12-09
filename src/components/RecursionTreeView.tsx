@@ -16,9 +16,9 @@ interface PositionedNode {
   y: number;
 }
 
-const NODE_W = 136;
-const NODE_H = 44;
-const H_GAP = 22;
+const NODE_W = 142;
+const NODE_H = 46;
+const H_GAP = 24;
 const V_GAP = 76;
 
 function layoutTree(
@@ -120,23 +120,31 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
   };
 
   const nodeCount = Object.keys(positioned).length;
-  const selectedNode = selectedId ? treeNodes[selectedId] : activeNodeId ? treeNodes[activeNodeId] : undefined;
+  const selectedNode = selectedId
+    ? treeNodes[selectedId]
+    : activeNodeId
+    ? treeNodes[activeNodeId]
+    : undefined;
 
   if (nodeCount === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center p-6">
+      <div
+        className={`flex flex-col items-center justify-center h-full text-center p-6 ${
+          isLight ? 'canvas-dots-light' : 'canvas-dots-dark'
+        }`}
+      >
         <div
           className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-3 ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800/80 border-slate-700'
+            isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#1A1E26] border-[#2C323F]'
           }`}
         >
-          <GitBranch className="w-6 h-6 text-slate-400" />
+          <GitBranch className="w-6 h-6 text-zinc-400" />
         </div>
-        <p className={`text-sm font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-          No recursive tree nodes yet
+        <p className={`text-sm font-semibold ${isLight ? 'text-zinc-800' : 'text-zinc-200'}`}>
+          No call tree nodes yet
         </p>
-        <p className="text-xs text-slate-500 mt-1 max-w-xs">
-          Step forward or press Play to watch recursive calls branch out in real time.
+        <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+          Step forward or press Play to watch method calls branch and return in real time.
         </p>
       </div>
     );
@@ -148,25 +156,27 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
       <div
         className={`flex items-center justify-between px-3 py-1.5 border-b text-[11px] shrink-0 ${
           isLight
-            ? 'bg-slate-50 border-slate-200 text-slate-600'
-            : 'bg-[#0F172A]/80 border-slate-800/80 text-slate-400'
+            ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
+            : 'bg-[#0F1217] border-[#262B36] text-zinc-400'
         }`}
       >
         <div className="flex items-center gap-3 font-medium">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Active Path
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Active
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Base Case
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-teal-500" /> Base Case
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-600" /> Returned
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Returned
           </span>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setZoom((z) => Math.max(0.35, Number((z - 0.15).toFixed(2))))}
-            className={`p-1 rounded ${isLight ? 'hover:bg-slate-200 text-slate-700' : 'hover:bg-slate-800 text-slate-300'}`}
+            className={`p-1 rounded cursor-pointer ${
+              isLight ? 'hover:bg-zinc-200 text-zinc-700' : 'hover:bg-[#1F2530] text-zinc-300'
+            }`}
             title="Zoom Out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
@@ -174,14 +184,18 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
           <span className="font-mono w-10 text-center font-semibold">{Math.round(zoom * 100)}%</span>
           <button
             onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.15).toFixed(2))))}
-            className={`p-1 rounded ${isLight ? 'hover:bg-slate-200 text-slate-700' : 'hover:bg-slate-800 text-slate-300'}`}
+            className={`p-1 rounded cursor-pointer ${
+              isLight ? 'hover:bg-zinc-200 text-zinc-700' : 'hover:bg-[#1F2530] text-zinc-300'
+            }`}
             title="Zoom In"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={resetView}
-            className={`p-1 rounded ml-1 ${isLight ? 'hover:bg-slate-200 text-slate-700' : 'hover:bg-slate-800 text-slate-300'}`}
+            className={`p-1 rounded ml-1 cursor-pointer ${
+              isLight ? 'hover:bg-zinc-200 text-zinc-700' : 'hover:bg-[#1F2530] text-zinc-300'
+            }`}
             title="Reset View"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -192,7 +206,7 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
       {/* Pannable & Zoomable SVG Canvas */}
       <div
         className={`flex-1 min-h-0 overflow-hidden cursor-grab active:cursor-grabbing ${
-          isLight ? 'bg-slate-50/70' : 'bg-[#0B1120]/70'
+          isLight ? 'canvas-dots-light' : 'canvas-dots-dark'
         }`}
         onWheel={handleWheel}
         onMouseDown={(e) => {
@@ -227,12 +241,14 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
                     fill="none"
                     stroke={
                       isOnActivePath
-                        ? '#D97706'
+                        ? '#F59E0B'
                         : node.returnValue !== undefined
-                        ? '#9333EA'
+                        ? isLight
+                          ? '#7C3AED'
+                          : '#A78BFA'
                         : isLight
-                        ? '#94A3B8'
-                        : '#334155'
+                        ? '#A1A1AA'
+                        : '#3B4252'
                     }
                     strokeWidth={isOnActivePath ? 2.5 : 1.75}
                     strokeDasharray={node.status === 'paused' ? '4 3' : undefined}
@@ -240,19 +256,19 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
                   {node.returnValue !== undefined && (
                     <g transform={`translate(${midX}, ${midY})`}>
                       <rect
-                        x={-26}
+                        x={-28}
                         y={-10}
-                        width={52}
-                        height={18}
+                        width={56}
+                        height={19}
                         rx={9}
-                        fill={isLight ? '#F3E8FF' : '#3B0764'}
-                        stroke={isLight ? '#9333EA' : '#C084FC'}
+                        fill={isLight ? '#EDE9FE' : '#2E1065'}
+                        stroke={isLight ? '#7C3AED' : '#A78BFA'}
                         strokeWidth={1.2}
                       />
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fill={isLight ? '#6B21A8' : '#F3E8FF'}
+                        fill={isLight ? '#5B21B6' : '#EDE9FE'}
                         fontSize={10}
                         fontFamily="JetBrains Mono, monospace"
                         fontWeight={700}
@@ -274,30 +290,30 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
               const isBase = node.status === 'base-case';
               const isCompleted = node.status === 'completed';
 
-              let fill = isLight ? '#FFFFFF' : '#0F172A';
-              let stroke = isLight ? '#CBD5E1' : '#475569';
-              let textFill = isLight ? '#0F172A' : '#E2E8F0';
+              let fill = isLight ? '#FFFFFF' : '#1A1E26';
+              let stroke = isLight ? '#D4D4D8' : '#3B4252';
+              let textFill = isLight ? '#18181B' : '#F1F5F9';
 
               if (isCurrent) {
                 fill = isLight ? '#FEF3C7' : '#451A03';
-                stroke = '#D97706';
+                stroke = '#F59E0B';
                 textFill = isLight ? '#78350F' : '#FEF3C7';
               } else if (isBase) {
-                fill = isLight ? '#D1FAE5' : '#064E3B';
-                stroke = '#059669';
-                textFill = isLight ? '#064E3B' : '#D1FAE5';
+                fill = isLight ? '#CCFBF1' : '#042F2E';
+                stroke = isLight ? '#0D9488' : '#2DD4BF';
+                textFill = isLight ? '#115E59' : '#CCFBF1';
               } else if (isOnPath) {
-                fill = isLight ? '#DBEAFE' : '#172554';
-                stroke = '#2563EB';
-                textFill = isLight ? '#1E3A8A' : '#DBEAFE';
+                fill = isLight ? '#E0F2FE' : '#0C2D48';
+                stroke = isLight ? '#0284C7' : '#38BDF8';
+                textFill = isLight ? '#075985' : '#E0F2FE';
               } else if (isCompleted) {
-                fill = isLight ? '#F3E8FF' : '#1E1B4B';
-                stroke = '#9333EA';
-                textFill = isLight ? '#581C87' : '#EDE9FE';
+                fill = isLight ? '#EDE9FE' : '#2E1065';
+                stroke = isLight ? '#7C3AED' : '#A78BFA';
+                textFill = isLight ? '#5B21B6' : '#EDE9FE';
               }
 
               const shortLabel =
-                node.label.length > 17 ? node.label.slice(0, 15) + '..)' : node.label;
+                node.label.length > 18 ? node.label.slice(0, 16) + '..)' : node.label;
 
               return (
                 <g
@@ -329,10 +345,10 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
                   {node.returnValue && (
                     <text
                       x={NODE_W / 2}
-                      y={31}
+                      y={32}
                       textAnchor="middle"
                       dominantBaseline="central"
-                      fill={isLight ? '#7E22CE' : '#C084FC'}
+                      fill={isLight ? '#6D28D9' : '#C4B5FD'}
                       fontSize={10}
                       fontFamily="JetBrains Mono, monospace"
                       fontWeight={600}
@@ -352,19 +368,19 @@ export const RecursionTreeView: React.FC<RecursionTreeViewProps> = ({
         <div
           className={`px-3 py-1.5 border-t flex items-center justify-between text-[11px] font-mono shrink-0 ${
             isLight
-              ? 'bg-slate-50 border-slate-200 text-slate-700'
-              : 'bg-[#0F172A] border-slate-800 text-slate-300'
+              ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-700'
+              : 'bg-[#0F1217] border-[#262B36] text-zinc-300'
           }`}
         >
           <span className="truncate">
-            Node:{' '}
+            Call:{' '}
             <span className={`font-bold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
               {selectedNode.label}
             </span>
           </span>
-          <span className="shrink-0 ml-2 text-slate-500">
+          <span className="shrink-0 ml-2 text-zinc-500">
             Status:{' '}
-            <span className={`uppercase font-bold ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
+            <span className={`uppercase font-bold ${isLight ? 'text-teal-700' : 'text-teal-300'}`}>
               {selectedNode.status}
             </span>
             {selectedNode.returnValue ? ` • ret=${selectedNode.returnValue}` : ''}

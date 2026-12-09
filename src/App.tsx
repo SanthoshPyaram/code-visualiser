@@ -5,7 +5,6 @@ import { executeJavaProgram } from './engine/javaInterpreter';
 import type { CompileRunResult, ExecutionMode, RecursionProblem } from './types/visualizer';
 import { TopBar, type ActivePage, type WorkspaceKind } from './components/TopBar';
 import { CodeEditorPanel, type ThemeMode } from './components/CodeEditorPanel';
-import { CallStackPanel } from './components/CallStackPanel';
 import { RightVisualizerPanel } from './components/RightVisualizerPanel';
 import { BottomControlBar } from './components/BottomControlBar';
 import { ProblemLibraryPage } from './components/ProblemLibraryPage';
@@ -28,13 +27,24 @@ import {
 } from './utils/fileSystemVault';
 
 const INITIAL_PROBLEM =
-  PROBLEMS_DATABASE.find((p) => p.id === 'm1-p4') ?? PROBLEMS_DATABASE[0];
+  PROBLEMS_DATABASE.find((p) => p.id === 'm9-p1') ?? PROBLEMS_DATABASE[0];
+
+const DEFAULT_OWN_CODE = `public class Main {
+    public static void main(String[] args) {
+        // Write or paste your Java code here and click Compile & Visualize
+        System.out.println("Hello, JavaLens!");
+    }
+}`;
+
+const OWN_CODE_STORAGE_KEY = 'jl_own_code_v1';
+const OWN_STDIN_STORAGE_KEY = 'jl_own_stdin_v1';
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [workspace, setWorkspace] = useState<WorkspaceKind>('visualizer');
   const [activePage, setActivePage] = useState<ActivePage>('studio');
   const [previousPage, setPreviousPage] = useState<ActivePage>('studio');
+  const [isVisualizerExpanded, setIsVisualizerExpanded] = useState<boolean>(false);
 
   const [code, setCode] = useState<string>(INITIAL_PROBLEM.code);
   const [activeProblem, setActiveProblem] = useState<RecursionProblem | undefined>(
@@ -52,6 +62,32 @@ export function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<number>(1);
   const [ownCodeDir, setOwnCodeDir] = useState<DirHandle | null>(null);
+
+  // Persistent Own Code sandbox state (stays in Own Code, never jumps away)
+  const [ownCode, setOwnCode] = useState<string>(() => {
+    try {
+      return localStorage.getItem(OWN_CODE_STORAGE_KEY) ?? DEFAULT_OWN_CODE;
+    } catch {
+      return DEFAULT_OWN_CODE;
+    }
+  });
+  const [ownStdin, setOwnStdin] = useState<string>(() => {
+    try {
+      return localStorage.getItem(OWN_STDIN_STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [ownStandaloneCall, setOwnStandaloneCall] = useState<string>('solve(4)');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OWN_CODE_STORAGE_KEY, ownCode);
+      localStorage.setItem(OWN_STDIN_STORAGE_KEY, ownStdin);
+    } catch {
+      // ignore storage quota
+    }
+  }, [ownCode, ownStdin]);
 
   useEffect(() => {
     void loadDirHandleFromIdb('own-java-code-folder').then((saved) => {
@@ -173,25 +209,12 @@ export function App() {
   const handleSelectProblem = (problem: RecursionProblem) => {
     setActiveProblem(problem);
     setCode(problem.code);
+    const callToUse = problem.defaultCall ?? standaloneCall;
+    if (problem.defaultCall) setStandaloneCall(problem.defaultCall);
     setWorkspace('visualizer');
     setActivePage('studio');
     setMode('visual');
-    runCompilation(problem.code, 'visual', maxDepth, standaloneCall, stdinInput);
-  };
-
-  const handleVisualizeOwnCode = (
-    customCode: string,
-    customStdin: string,
-    customCall: string
-  ) => {
-    setActiveProblem(undefined);
-    setCode(customCode);
-    setStdinInput(customStdin);
-    setStandaloneCall(customCall);
-    setMode('visual');
-    setWorkspace('visualizer');
-    setActivePage('studio');
-    runCompilation(customCode, 'visual', maxDepth, customCall, customStdin);
+    runCompilation(problem.code, 'visual', maxDepth, callToUse, stdinInput);
   };
 
   const handleSendFromPlacementToVisualizer = (customCode: string, customStdin: string) => {
@@ -273,8 +296,8 @@ export function App() {
     <div
       className={`h-screen w-screen flex flex-col overflow-hidden ${
         isLight
-          ? 'theme-light bg-[#F8FAFC] text-[#0F172A]'
-          : 'theme-dark bg-[#0B1120] text-slate-100'
+          ? 'theme-light bg-[#F6F5F1] text-[#18181B]'
+          : 'theme-dark bg-[#0D0F12] text-[#F1F5F9]'
       }`}
     >
       {/* Top Navigation & Workspace Switcher */}
@@ -301,42 +324,39 @@ export function App() {
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
       />
 
-      {/* ==================== WORKSPACE A: RECURSION VISUALIZER ==================== */}
+      {/* ==================== WORKSPACE A: VISUAL STUDIO ==================== */}
       {workspace === 'visualizer' && (
         <>
           {activePage === 'studio' && (
             <>
               <main className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
-                <section className="lg:col-span-4 min-h-0 h-full">
-                  <CodeEditorPanel
-                    code={code}
-                    onChange={handleCodeChange}
-                    activeLine={currentStep?.line}
-                    highlightType={currentStep?.highlightType}
-                    inlineVars={currentStep?.inlineVars}
-                    isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
-                    errors={result?.errors ?? []}
-                    detectedEntryMode={astPreview.detectedEntryMode}
-                    theme={theme}
-                    usesInput={usesInput}
-                    stdinInput={stdinInput}
-                    onStdinChange={setStdinInput}
-                    saveFolderName={ownCodeDir?.name}
-                    onChooseSaveFolder={handleChooseOwnCodeFolder}
-                    onSaveCodeToFolder={handleSaveCodeToChosenFolder}
-                  />
-                </section>
+                {!isVisualizerExpanded && (
+                  <section className="lg:col-span-5 min-h-0 h-full">
+                    <CodeEditorPanel
+                      code={code}
+                      onChange={handleCodeChange}
+                      activeLine={currentStep?.line}
+                      highlightType={currentStep?.highlightType}
+                      inlineVars={currentStep?.inlineVars}
+                      isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
+                      errors={result?.errors ?? []}
+                      detectedEntryMode={astPreview.detectedEntryMode}
+                      theme={theme}
+                      usesInput={usesInput}
+                      stdinInput={stdinInput}
+                      onStdinChange={setStdinInput}
+                      saveFolderName={ownCodeDir?.name}
+                      onChooseSaveFolder={handleChooseOwnCodeFolder}
+                      onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+                    />
+                  </section>
+                )}
 
-                <section className="lg:col-span-3 min-h-0 h-full">
-                  <CallStackPanel
-                    callStack={currentStep?.callStack ?? []}
-                    returnFlight={currentStep?.returnFlight}
-                    maxDepthLimit={maxDepth}
-                    theme={theme}
-                  />
-                </section>
-
-                <section className="lg:col-span-5 min-h-0 h-full">
+                <section
+                  className={`${
+                    isVisualizerExpanded ? 'lg:col-span-12' : 'lg:col-span-7'
+                  } min-h-0 h-full`}
+                >
                   <RightVisualizerPanel
                     steps={steps}
                     currentStepIndex={currentStepIndex}
@@ -346,6 +366,8 @@ export function App() {
                     }}
                     theme={theme}
                     runKey={runKey}
+                    isExpanded={isVisualizerExpanded}
+                    onToggleExpand={() => setIsVisualizerExpanded((e) => !e)}
                   />
                 </section>
               </main>
@@ -386,8 +408,15 @@ export function App() {
             <OwnCodeCompilerPage
               theme={theme}
               maxDepth={maxDepth}
+              ownCode={ownCode}
+              onOwnCodeChange={setOwnCode}
+              ownStdin={ownStdin}
+              onOwnStdinChange={setOwnStdin}
+              ownStandaloneCall={ownStandaloneCall}
+              onOwnStandaloneCallChange={setOwnStandaloneCall}
+              speed={speed}
+              onSpeedChange={setSpeed}
               onBack={() => setActivePage('studio')}
-              onVisualizeInStudio={handleVisualizeOwnCode}
               saveFolderName={ownCodeDir?.name}
               onChooseSaveFolder={handleChooseOwnCodeFolder}
               onSaveCodeToFolder={handleSaveCodeToChosenFolder}
@@ -429,7 +458,7 @@ export function App() {
         </>
       )}
 
-      {/* ==================== WORKSPACE B: 100-DAY PLACEMENT STUDIO ==================== */}
+      {/* ==================== WORKSPACE B: 100-DAY PLACEMENT ==================== */}
       {workspace === 'placement' && (
         <PlacementStudio
           theme={theme}

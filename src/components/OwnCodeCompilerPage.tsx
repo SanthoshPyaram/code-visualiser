@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { java } from '@codemirror/lang-java';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { syntaxHighlighting } from '@codemirror/language';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { tags as t } from '@lezer/highlight';
 import { EditorView } from '@codemirror/view';
 import {
   AlertCircle,
@@ -11,22 +10,87 @@ import {
   Check,
   Code2,
   Eraser,
-  FileCode2,
+  Eye,
   FolderOpen,
   Keyboard,
   Play,
   Save,
-  Sparkles,
   Terminal,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import type { CompileRunResult } from '../types/visualizer';
 import { executeJavaProgram } from '../engine/javaInterpreter';
 import { buildDefaultArgForType, compileJavaSource } from '../engine/javaAst';
 import { suggestJavaFileName, type DirHandle, type SaveCodeResult } from '../utils/fileSystemVault';
-import type { ThemeMode } from './CodeEditorPanel';
+import {
+  activeLineField,
+  lightJavaHighlight,
+  setActiveLineEffect,
+  studioDarkEditorTheme,
+  studioLightEditorTheme,
+  type ActiveLineMeta,
+  type ThemeMode,
+} from './CodeEditorPanel';
+import { RightVisualizerPanel } from './RightVisualizerPanel';
+import { BottomControlBar } from './BottomControlBar';
 
-const STARTER_MAIN = `import java.util.Scanner;
+const EXAMPLE_TEMPLATES: Array<{ id: string; label: string; code: string; stdin: string }> = [
+  {
+    id: 'linked-list',
+    label: 'Linked List Reversal',
+    stdin: '',
+    code: `public class Main {
+    static class Node {
+        int val;
+        Node next;
+        Node(int v) { val = v; }
+    }
+
+    public static void main(String[] args) {
+        Node head = new Node(10);
+        head.next = new Node(20);
+        head.next.next = new Node(30);
+        head.next.next.next = new Node(40);
+
+        Node prev = null;
+        Node curr = head;
+        while (curr != null) {
+            Node nxt = curr.next;
+            curr.next = prev;
+            prev = curr;
+            curr = nxt;
+        }
+        head = prev;
+        System.out.println("New head = " + head.val);
+    }
+}`,
+  },
+  {
+    id: 'strings',
+    label: 'Strings & StringBuilder',
+    stdin: '',
+    code: `public class Main {
+    public static void main(String[] args) {
+        String s1 = "Java";
+        String s2 = "Java";
+        String s3 = new String("Java");
+        s1 = s1 + " 21";
+
+        StringBuilder sb = new StringBuilder("Hello");
+        sb.append(" World");
+        sb.reverse();
+
+        System.out.println("s1=" + s1 + " s2==s3:" + (s2 == s3));
+        System.out.println("sb=" + sb.toString());
+    }
+}`,
+  },
+  {
+    id: 'scanner',
+    label: 'Scanner Input & Loop',
+    stdin: '5',
+    code: `import java.util.Scanner;
 
 public class Main {
     static int solve(int n) {
@@ -39,9 +103,13 @@ public class Main {
         int n = sc.hasNextInt() ? sc.nextInt() : 4;
         System.out.println("Result = " + solve(n));
     }
-}`;
-
-const STARTER_OOPS = `class Animal {
+}`,
+  },
+  {
+    id: 'classes',
+    label: 'Classes & Inheritance',
+    stdin: '',
+    code: `class Animal {
     String name;
     Animal(String name) { this.name = name; }
     String speak() { return name + " speaks"; }
@@ -60,27 +128,14 @@ public class Main {
     public static void main(String[] args) {
         Animal pet = new Dog("Bruno", "Beagle");
         System.out.println(pet.speak());
-        System.out.println("instanceof Dog: " + (pet instanceof Dog));
     }
-}`;
-
-const STARTER_STRINGS = `public class Main {
-    public static void main(String[] args) {
-        String s1 = "Java";
-        String s2 = new String("Java");
-        s1 = s1 + " 21"; // immutable copy!
-
-        StringBuilder sb = new StringBuilder("Hello");
-        sb.append(" Studio");
-        sb.insert(5, ",");
-        sb.reverse();
-
-        System.out.println("String: " + s1 + " | equals=" + s1.equals(s2));
-        System.out.println("StringBuilder: " + sb.toString() + " cap=" + sb.capacity());
-    }
-}`;
-
-const STARTER_COLLECTIONS = `import java.util.*;
+}`,
+  },
+  {
+    id: 'collections',
+    label: 'Queue, Heap & Map',
+    stdin: '',
+    code: `import java.util.*;
 
 public class Main {
     public static void main(String[] args) {
@@ -89,57 +144,27 @@ public class Main {
 
         HashMap<String, Integer> map = new HashMap<>();
         map.put("DSA", 100);
-        map.put("OOP", 95);
+        map.put("Java", 95);
 
         System.out.println("MinHeap top=" + minH.poll());
         System.out.println("Map=" + map);
     }
-}`;
-
-const STARTER_BLANK = `public class Main {
-    public static void main(String[] args) {
-        // Write or paste your Java recursion code here
-        System.out.println("Hello, Recursion!");
-    }
-}`;
-
-const lightJavaHighlight = HighlightStyle.define([
-  { tag: [t.keyword, t.modifier, t.controlKeyword, t.operatorKeyword], color: '#7C3AED', fontWeight: '600' },
-  { tag: [t.typeName, t.className, t.standard(t.typeName)], color: '#0284C7', fontWeight: '600' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#2563EB', fontWeight: '600' },
-  { tag: [t.string, t.character], color: '#047857' },
-  { tag: [t.number, t.integer, t.float], color: '#B45309', fontWeight: '600' },
-  { tag: [t.bool, t.null], color: '#DC2626', fontWeight: '600' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: '#64748B', fontStyle: 'italic' },
-  { tag: [t.variableName, t.propertyName], color: '#0F172A' },
-  { tag: [t.operator, t.punctuation, t.brace, t.bracket, t.paren], color: '#334155' },
-]);
-
-const lightThemeExt = EditorView.theme(
-  {
-    '&': { backgroundColor: '#FFFFFF', color: '#0F172A', height: '100%', fontSize: '13.5px' },
-    '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#F8FAFC', color: '#64748B', borderRight: '1px solid #E2E8F0', minWidth: '44px' },
-    '.cm-scroller': { overflow: 'auto', fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", lineHeight: '1.6' },
+}`,
   },
-  { dark: false }
-);
-
-const darkThemeExt = EditorView.theme(
-  {
-    '&': { backgroundColor: '#0B1120', color: '#E2E8F0', height: '100%', fontSize: '13.5px' },
-    '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#0F172A', color: '#64748B', borderRight: '1px solid #1E293B', minWidth: '44px' },
-    '.cm-scroller': { overflow: 'auto', fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", lineHeight: '1.6' },
-  },
-  { dark: true }
-);
+];
 
 interface OwnCodeCompilerPageProps {
   theme: ThemeMode;
   maxDepth: number;
+  ownCode: string;
+  onOwnCodeChange: (code: string) => void;
+  ownStdin: string;
+  onOwnStdinChange: (stdin: string) => void;
+  ownStandaloneCall: string;
+  onOwnStandaloneCallChange: (call: string) => void;
+  speed: number;
+  onSpeedChange: (spd: number) => void;
   onBack: () => void;
-  onVisualizeInStudio: (code: string, stdinInput: string, standaloneCall: string) => void;
   saveFolderName?: string;
   onChooseSaveFolder: () => Promise<DirHandle | null>;
   onSaveCodeToFolder: (code: string, fileName?: string) => Promise<SaveCodeResult>;
@@ -148,17 +173,30 @@ interface OwnCodeCompilerPageProps {
 export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   theme,
   maxDepth,
+  ownCode,
+  onOwnCodeChange,
+  ownStdin,
+  onOwnStdinChange,
+  ownStandaloneCall,
+  onOwnStandaloneCallChange,
+  speed,
+  onSpeedChange,
   onBack,
-  onVisualizeInStudio,
   saveFolderName,
   onChooseSaveFolder,
   onSaveCodeToFolder,
 }) => {
   const isLight = theme === 'light';
-  const [ownCode, setOwnCode] = useState<string>(STARTER_BLANK);
-  const [customInput, setCustomInput] = useState<string>('');
-  const [standaloneCall, setStandaloneCall] = useState<string>('fact(4)');
-  const [runResult, setRunResult] = useState<CompileRunResult | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+
+  const [rightMode, setRightMode] = useState<'terminal' | 'visualizer'>('terminal');
+  const [fastResult, setFastResult] = useState<CompileRunResult | null>(null);
+  const [visualResult, setVisualResult] = useState<CompileRunResult | null>(null);
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [runKey, setRunKey] = useState<number>(1);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+
   const [fileName, setFileName] = useState<string>('Main.java');
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
@@ -181,380 +219,551 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   const effectiveCall = useMemo(() => {
     if (astPreview.detectedEntryMode === 'standalone' && astPreview.standaloneSignature) {
       const sig = astPreview.standaloneSignature;
-      if (!standaloneCall.trim().startsWith(`${sig.methodName}(`)) {
+      if (!ownStandaloneCall.trim().startsWith(`${sig.methodName}(`)) {
         const args = sig.params.map((p) => buildDefaultArgForType(p.type)).join(', ');
         return `${sig.methodName}(${args})`;
       }
     }
-    return standaloneCall;
-  }, [astPreview, standaloneCall]);
+    return ownStandaloneCall;
+  }, [astPreview, ownStandaloneCall]);
 
   const extensions = useMemo(
     () =>
       theme === 'light'
-        ? [java(), lightThemeExt, syntaxHighlighting(lightJavaHighlight)]
-        : [java(), oneDark, darkThemeExt],
+        ? [java(), studioLightEditorTheme, syntaxHighlighting(lightJavaHighlight), activeLineField]
+        : [java(), oneDark, studioDarkEditorTheme, activeLineField],
     [theme]
   );
 
+  const steps = visualResult?.steps ?? [];
+  const currentStep = rightMode === 'visualizer' ? steps[currentStepIndex] : undefined;
+
+  // Sync active line & inline variable decorations into Own Code editor when visualizing
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const meta: ActiveLineMeta | null =
+      rightMode === 'visualizer' && currentStep?.line
+        ? {
+            line: currentStep.line,
+            highlightType: currentStep.highlightType,
+            inlineVars: currentStep.inlineVars,
+            isPausedWaiting: currentStep.highlightType === 'recursive-call',
+            theme,
+          }
+        : null;
+    view.dispatch({ effects: setActiveLineEffect.of(meta) });
+    if (meta && meta.line >= 1 && meta.line <= view.state.doc.lines) {
+      const linePos = view.state.doc.line(meta.line).from;
+      view.dispatch({ effects: EditorView.scrollIntoView(linePos, { y: 'nearest' }) });
+    }
+  }, [rightMode, currentStep, theme]);
+
+  // Playback timer
+  useEffect(() => {
+    if (!isPlaying || rightMode !== 'visualizer' || steps.length === 0) return;
+    const intervalMs = Math.max(90, Math.round(650 / speed));
+    const timer = window.setInterval(() => {
+      setCurrentStepIndex((prev) => {
+        if (prev >= steps.length - 1) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, rightMode, speed, steps.length]);
+
+  // Arrow key stepping inside Own Code visualizer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const isEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        (e.target as HTMLElement)?.closest('.cm-editor');
+      if (isEditable || rightMode !== 'visualizer' || steps.length === 0) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIsPlaying(false);
+        setCurrentStepIndex((i) => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rightMode, steps.length]);
+
   const handleRunNormal = () => {
+    setIsPlaying(false);
     const res = executeJavaProgram(ownCode, {
       mode: 'fast',
       maxDepth,
-      stdinInput: customInput,
+      stdinInput: ownStdin,
       standaloneCall: effectiveCall,
     });
-    setRunResult(res);
+    setFastResult(res);
+    setRightMode('terminal');
+  };
+
+  const handleCompileAndVisualizeInPlace = () => {
+    setIsPlaying(false);
+    const res = executeJavaProgram(ownCode, {
+      mode: 'visual',
+      maxDepth,
+      stdinInput: ownStdin,
+      standaloneCall: effectiveCall,
+    });
+    setVisualResult(res);
+    setCurrentStepIndex(0);
+    setRunKey((k) => k + 1);
+    setRightMode('visualizer');
   };
 
   return (
     <div
-      className={`flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden ${
-        isLight ? 'bg-slate-100' : 'bg-[#0B1120]'
+      className={`flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-hidden ${
+        isLight ? 'bg-[#F6F5F1]' : 'bg-[#0D0F12]'
       }`}
     >
-      {/* Left: Code Editor */}
-      <div
-        className={`lg:col-span-7 flex flex-col h-full rounded-xl overflow-hidden border shadow-sm ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#1E293B]/60 border-slate-800'
-        }`}
-      >
-        <div
-          className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0F172A] border-slate-800'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onBack}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-bold cursor-pointer ${
-                isLight
-                  ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                  : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              <ArrowLeft className="w-3 h-3" />
-              Back
-            </button>
-            <Code2 className={`w-4 h-4 ${isLight ? 'text-sky-600' : 'text-sky-400'}`} />
-            <span className={`text-xs font-bold uppercase tracking-wide ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-              Write / Paste Your Own Java Code
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={() => {
-                setOwnCode(STARTER_MAIN);
-                setCustomInput('5');
-                setRunResult(null);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                isLight
-                  ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              <FileCode2 className="w-3 h-3" />
-              Scanner
-            </button>
-            <button
-              onClick={() => {
-                setOwnCode(STARTER_OOPS);
-                setCustomInput('');
-                setRunResult(null);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                isLight
-                  ? 'bg-violet-50 border-violet-300 text-violet-800 hover:bg-violet-100'
-                  : 'bg-violet-950/40 border-violet-500/40 text-violet-300 hover:bg-violet-900/40'
-              }`}
-            >
-              OOPs
-            </button>
-            <button
-              onClick={() => {
-                setOwnCode(STARTER_STRINGS);
-                setCustomInput('');
-                setRunResult(null);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                isLight
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/40'
-              }`}
-            >
-              String / SB
-            </button>
-            <button
-              onClick={() => {
-                setOwnCode(STARTER_COLLECTIONS);
-                setCustomInput('');
-                setRunResult(null);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                isLight
-                  ? 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
-                  : 'bg-sky-950/40 border-sky-500/40 text-sky-300 hover:bg-sky-900/40'
-              }`}
-            >
-              Collections
-            </button>
-            <button
-              onClick={() => {
-                setOwnCode('');
-                setRunResult(null);
-              }}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
-                isLight
-                  ? 'bg-white border-slate-300 text-rose-700 hover:bg-rose-50'
-                  : 'bg-slate-800 border-slate-700 text-rose-300 hover:bg-slate-700'
-              }`}
-            >
-              <Eraser className="w-3 h-3" />
-              Clear Code
-            </button>
-          </div>
-        </div>
-
-        {astPreview.detectedEntryMode === 'standalone' && astPreview.standaloneSignature && (
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+        {/* Left: Own Code Editor (stays in place!) */}
+        {!isExpanded && (
           <div
-            className={`px-3 py-1.5 border-b flex items-center gap-2 text-xs shrink-0 ${
-              isLight ? 'bg-sky-50 border-sky-200' : 'bg-sky-950/40 border-sky-800'
+            className={`lg:col-span-5 flex flex-col h-full rounded-xl overflow-hidden border ${
+              isLight
+                ? 'bg-white border-[#E5E2DC] shadow-2xs'
+                : 'bg-[#13161B] border-[#262B36] shadow-sm'
             }`}
           >
-            <span className={`font-semibold ${isLight ? 'text-sky-800' : 'text-sky-300'}`}>
-              Standalone Call:
-            </span>
-            <input
-              type="text"
-              value={effectiveCall}
-              onChange={(e) => setStandaloneCall(e.target.value)}
-              className={`flex-1 max-w-xs px-2 py-0.5 rounded border font-mono text-xs ${
-                isLight
-                  ? 'bg-white border-sky-300 text-slate-900'
-                  : 'bg-[#0B1120] border-slate-700 text-amber-300'
+            <div
+              className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
               }`}
-            />
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-hidden">
-          <CodeMirror
-            value={ownCode}
-            height="100%"
-            theme="none"
-            extensions={extensions}
-            onChange={setOwnCode}
-            basicSetup={{
-              lineNumbers: true,
-              highlightActiveLineGutter: true,
-              autocompletion: true,
-              bracketMatching: true,
-            }}
-            className="h-full"
-          />
-        </div>
-
-        {/* Save to Chosen System Folder Bar */}
-        <div
-          className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-            isLight ? 'bg-amber-50/60 border-amber-200/80' : 'bg-slate-900/90 border-slate-800'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => void onChooseSaveFolder()}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                saveFolderName
-                  ? isLight
-                    ? 'bg-emerald-100 border-emerald-400 text-emerald-900 hover:bg-emerald-200'
-                    : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30'
-                  : isLight
-                  ? 'bg-white border-amber-300 text-amber-900 hover:bg-amber-100'
-                  : 'bg-slate-800 border-amber-500/40 text-amber-300 hover:bg-slate-700'
-              }`}
-              title="Choose a local folder on your computer where your .java files will be saved"
             >
-              <FolderOpen className="w-3.5 h-3.5" />
-              {saveFolderName ? `Folder: ${saveFolderName}` : 'Choose Save Folder'}
-            </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={onBack}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    isLight
+                      ? 'bg-white border-[#E5E2DC] text-zinc-700 hover:bg-zinc-100'
+                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-200 hover:bg-[#222732]'
+                  }`}
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  Back
+                </button>
+                <Code2 className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
+                <span className={`text-xs font-bold tracking-wide ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+                  {fileName || 'Main.java'}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-1">
-              <span className={`text-[11px] font-semibold ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-                File:
-              </span>
-              <input
-                type="text"
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                placeholder="MySolution.java"
-                className={`w-36 sm:w-44 px-2 py-1 rounded-md border font-mono text-xs ${
-                  isLight
-                    ? 'bg-white border-slate-300 text-slate-900'
-                    : 'bg-[#0B1120] border-slate-700 text-slate-100'
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const tpl = EXAMPLE_TEMPLATES.find((t) => t.id === e.target.value);
+                    if (tpl) {
+                      setIsPlaying(false);
+                      onOwnCodeChange(tpl.code);
+                      onOwnStdinChange(tpl.stdin);
+                      setFastResult(null);
+                      setVisualResult(null);
+                    }
+                  }}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${
+                    isLight
+                      ? 'bg-white border-[#E5E2DC] text-zinc-700'
+                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-300'
+                  }`}
+                >
+                  <option value="" disabled>
+                    Load Example...
+                  </option>
+                  {EXAMPLE_TEMPLATES.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.label}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  onClick={() => {
+                    setIsPlaying(false);
+                    onOwnCodeChange('');
+                    setFastResult(null);
+                    setVisualResult(null);
+                  }}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                    isLight
+                      ? 'bg-white border-[#E5E2DC] text-rose-700 hover:bg-rose-50'
+                      : 'bg-[#1A1E26] border-[#2C323F] text-rose-300 hover:bg-[#222732]'
+                  }`}
+                >
+                  <Eraser className="w-3 h-3" />
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            {astPreview.detectedEntryMode === 'standalone' && astPreview.standaloneSignature && (
+              <div
+                className={`px-3 py-1.5 border-b flex items-center gap-2 text-xs shrink-0 ${
+                  isLight ? 'bg-sky-50 border-sky-200' : 'bg-sky-950/35 border-sky-800'
                 }`}
+              >
+                <span className={`font-semibold ${isLight ? 'text-sky-800' : 'text-sky-300'}`}>
+                  Call:
+                </span>
+                <input
+                  type="text"
+                  value={effectiveCall}
+                  onChange={(e) => onOwnStandaloneCallChange(e.target.value)}
+                  className={`flex-1 max-w-xs px-2 py-0.5 rounded border font-mono text-xs ${
+                    isLight
+                      ? 'bg-white border-sky-300 text-zinc-900'
+                      : 'bg-[#0D0F12] border-[#2C323F] text-amber-300'
+                  }`}
+                />
+              </div>
+            )}
+
+            {/* Errors Banner when visualizing */}
+            {rightMode === 'visualizer' && visualResult && visualResult.errors.length > 0 && (
+              <div
+                className={`px-3 py-2 border-b flex items-start gap-2 shrink-0 ${
+                  isLight
+                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                    : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                }`}
+              >
+                <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
+                <div className="text-xs space-y-0.5">
+                  {visualResult.errors.map((err, i) => (
+                    <div key={i}>
+                      <span className="font-mono font-bold">
+                        Line {err.line}
+                        {err.column ? `:${err.column}` : ''}:
+                      </span>{' '}
+                      {err.message}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <CodeMirror
+                value={ownCode}
+                height="100%"
+                theme="none"
+                extensions={extensions}
+                onChange={onOwnCodeChange}
+                onCreateEditor={(view) => {
+                  viewRef.current = view;
+                }}
+                basicSetup={{
+                  lineNumbers: true,
+                  highlightActiveLineGutter: true,
+                  autocompletion: true,
+                  bracketMatching: true,
+                }}
+                className="h-full"
               />
             </div>
 
-            <button
-              onClick={() => void handleSaveToFolder()}
-              disabled={!ownCode.trim()}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              Save Code
-            </button>
-          </div>
-
-          {saveToast && (
-            <span
-              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                isLight
-                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                  : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+            {/* Save to Chosen System Folder Bar */}
+            <div
+              className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
               }`}
             >
-              <Check className="w-3 h-3" />
-              {saveToast}
-            </span>
-          )}
-        </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => void onChooseSaveFolder()}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                    saveFolderName
+                      ? isLight
+                        ? 'bg-teal-50 border-teal-300 text-teal-800'
+                        : 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                      : isLight
+                      ? 'bg-white border-[#E5E2DC] text-zinc-700 hover:bg-zinc-100'
+                      : 'bg-[#1A1E26] border-[#2C323F] text-zinc-300 hover:bg-[#222732]'
+                  }`}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  {saveFolderName ? `${saveFolderName}` : 'Folder'}
+                </button>
 
-        {/* Action Footer */}
-        <div
-          className={`px-3 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-            isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0F172A] border-slate-800'
-          }`}
-        >
-          <span className="text-[11px] text-slate-500">
-            Supports <code className="font-mono">Scanner(System.in)</code>, arrays, matrices, trees, graphs &amp; standalone methods
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleRunNormal}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5" />
-              Run Normal Compiler
-            </button>
-            <button
-              onClick={() => onVisualizeInStudio(ownCode, customInput, effectiveCall)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Compile &amp; Visualize
-            </button>
-          </div>
-        </div>
-      </div>
+                <input
+                  type="text"
+                  value={fileName}
+                  onChange={(e) => setFileName(e.target.value)}
+                  placeholder="MySolution.java"
+                  className={`w-32 px-2 py-1 rounded-md border font-mono text-xs ${
+                    isLight
+                      ? 'bg-white border-[#E5E2DC] text-zinc-900'
+                      : 'bg-[#0D0F12] border-[#2C323F] text-zinc-100'
+                  }`}
+                />
 
-      {/* Right: Custom Input (stdin) + Empty Terminal */}
-      <div className="lg:col-span-5 flex flex-col gap-3 min-h-0 h-full">
-        {/* Custom Input Box */}
-        <div
-          className={`h-44 rounded-xl border shadow-sm flex flex-col overflow-hidden shrink-0 ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#1E293B]/60 border-slate-800'
-          }`}
-        >
-          <div
-            className={`px-3 py-2 border-b flex items-center justify-between shrink-0 ${
-              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0F172A] border-slate-800'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Keyboard className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
-              <span className={`text-xs font-bold uppercase tracking-wide ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                Custom Input (stdin)
-              </span>
-            </div>
-            {customInput && (
-              <button
-                onClick={() => setCustomInput('')}
-                className="text-[11px] text-slate-500 hover:text-rose-500 cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-          <textarea
-            value={customInput}
-            onChange={(e) => setCustomInput(e.target.value)}
-            placeholder="Enter custom input here before running (used by Scanner / BufferedReader)..."
-            className={`flex-1 w-full p-3 font-mono text-xs resize-none focus:outline-none ${
-              isLight
-                ? 'bg-white text-slate-900 placeholder:text-slate-400'
-                : 'bg-[#0B1120] text-slate-100 placeholder:text-slate-500'
-            }`}
-          />
-        </div>
+                <button
+                  onClick={() => void handleSaveToFolder()}
+                  disabled={!ownCode.trim()}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-zinc-950 font-bold text-xs transition cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save
+                </button>
+              </div>
 
-        {/* Terminal Output (Empty until run) */}
-        <div
-          className={`flex-1 min-h-0 rounded-xl border shadow-sm flex flex-col overflow-hidden ${
-            isLight ? 'bg-slate-950 border-slate-300' : 'bg-[#0B1120] border-slate-800'
-          }`}
-        >
-          <div className="px-3 py-2 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-emerald-400" />
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-200">
-                Compiler Terminal
-              </span>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] font-mono">
-              {runResult && (
-                <span className="text-slate-400">
-                  Calls: <span className="text-amber-300 font-bold">{runResult.totalCalls}</span> •
-                  Depth: <span className="text-sky-300 font-bold">{runResult.maxDepth}</span> •{' '}
-                  <span className="text-emerald-300">{runResult.executionTimeMs}ms</span>
+              {saveToast && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                    isLight
+                      ? 'bg-teal-100 text-teal-800 border border-teal-300'
+                      : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                  }`}
+                >
+                  <Check className="w-3 h-3" />
+                  {saveToast}
                 </span>
               )}
-              {runResult && (
-                <button
-                  onClick={() => setRunResult(null)}
-                  className="flex items-center gap-1 text-slate-400 hover:text-slate-200 cursor-pointer"
-                  title="Clear Terminal"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
+            </div>
+
+            {/* Action Footer */}
+            <div
+              className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#0F1217] border-[#262B36]'
+              }`}
+            >
+              <button
+                onClick={handleRunNormal}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Run Terminal
+              </button>
+              <button
+                onClick={handleCompileAndVisualizeInPlace}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Compile &amp; Visualize
+              </button>
             </div>
           </div>
+        )}
 
-          <div className="flex-1 overflow-y-auto p-3.5 font-mono text-xs space-y-2">
-            {!runResult ? (
-              <div className="text-slate-500 italic">
-                Terminal is empty. Click &quot;Run Normal Compiler&quot; or &quot;Compile &amp; Visualize&quot;.
-              </div>
-            ) : runResult.errors.length > 0 ? (
-              <div className="space-y-1.5 text-rose-300">
-                <div className="flex items-center gap-1.5 font-bold text-rose-400">
-                  <AlertCircle className="w-4 h-4" />
-                  Compilation / Input Error:
-                </div>
-                {runResult.errors.map((err, i) => (
-                  <div key={i} className="pl-5">
-                    Line {err.line}
-                    {err.column ? `:${err.column}` : ''}: {err.message}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <>
-                {runResult.stackOverflow && (
-                  <div className="p-2.5 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-200 mb-2">
-                    {runResult.stackOverflowReason}
-                  </div>
-                )}
-                <pre className="text-emerald-300 whitespace-pre-wrap break-words leading-relaxed">
-                  {runResult.consoleOutput || '(program finished with no stdout output)'}
-                </pre>
-              </>
-            )}
+        {/* Right: Integrated Terminal OR Live Visualizer (NEVER leaves Own Code!) */}
+        <div
+          className={`${
+            isExpanded ? 'lg:col-span-12' : 'lg:col-span-7'
+          } flex flex-col gap-2.5 min-h-0 h-full`}
+        >
+          {/* Mode Switcher Pill */}
+          <div
+            className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 shrink-0 ${
+              isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+            }`}
+          >
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setRightMode('visualizer')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  rightMode === 'visualizer'
+                    ? 'bg-teal-600 text-white shadow-2xs'
+                    : isLight
+                    ? 'text-zinc-600 hover:bg-zinc-100'
+                    : 'text-zinc-400 hover:bg-[#1A1E26]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Live Visualizer
+              </button>
+              <button
+                onClick={() => {
+                  setIsPlaying(false);
+                  setIsExpanded(false);
+                  setRightMode('terminal');
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  rightMode === 'terminal'
+                    ? 'bg-sky-600 text-white shadow-2xs'
+                    : isLight
+                    ? 'text-zinc-600 hover:bg-zinc-100'
+                    : 'text-zinc-400 hover:bg-[#1A1E26]'
+                }`}
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                Input &amp; Terminal
+              </button>
+            </div>
+            <span className={`text-[11px] font-mono ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+              Staying in {fileName || 'Main.java'}
+            </span>
           </div>
+
+          {rightMode === 'visualizer' ? (
+            <div className="flex-1 min-h-0">
+              <RightVisualizerPanel
+                steps={steps}
+                currentStepIndex={currentStepIndex}
+                onJumpToStep={(idx) => {
+                  setIsPlaying(false);
+                  setCurrentStepIndex(idx);
+                }}
+                theme={theme}
+                runKey={runKey}
+                isExpanded={isExpanded}
+                onToggleExpand={() => setIsExpanded((e) => !e)}
+              />
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col gap-3">
+              {/* Custom Input Box */}
+              <div
+                className={`h-40 rounded-xl border flex flex-col overflow-hidden shrink-0 ${
+                  isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+                }`}
+              >
+                <div
+                  className={`px-3 py-2 border-b flex items-center justify-between shrink-0 ${
+                    isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Keyboard className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
+                    <span className={`text-xs font-bold uppercase tracking-wide ${isLight ? 'text-zinc-800' : 'text-zinc-200'}`}>
+                      Custom Input (stdin)
+                    </span>
+                  </div>
+                  {ownStdin && (
+                    <button
+                      onClick={() => onOwnStdinChange('')}
+                      className="text-[11px] text-zinc-500 hover:text-rose-500 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  value={ownStdin}
+                  onChange={(e) => onOwnStdinChange(e.target.value)}
+                  placeholder="Enter custom input here before running (used by Scanner / BufferedReader)..."
+                  className={`flex-1 w-full p-3 font-mono text-xs resize-none focus:outline-none ${
+                    isLight
+                      ? 'bg-white text-zinc-900 placeholder:text-zinc-400'
+                      : 'bg-[#0D0F12] text-zinc-100 placeholder:text-zinc-500'
+                  }`}
+                />
+              </div>
+
+              {/* Terminal Output */}
+              <div
+                className={`flex-1 min-h-0 rounded-xl border flex flex-col overflow-hidden ${
+                  isLight ? 'bg-[#18181B] border-zinc-300' : 'bg-[#090B0E] border-[#262B36]'
+                }`}
+              >
+                <div className="px-3 py-2 bg-[#13161B] border-b border-[#262B36] flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="w-4 h-4 text-teal-400" />
+                    <span className="text-xs font-bold uppercase tracking-wide text-zinc-200">
+                      Compiler Terminal
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-mono">
+                    {fastResult && (
+                      <span className="text-zinc-400">
+                        Calls: <span className="text-amber-300 font-bold">{fastResult.totalCalls}</span> •
+                        Depth: <span className="text-sky-300 font-bold">{fastResult.maxDepth}</span> •{' '}
+                        <span className="text-teal-300">{fastResult.executionTimeMs}ms</span>
+                      </span>
+                    )}
+                    {fastResult && (
+                      <button
+                        onClick={() => setFastResult(null)}
+                        className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                        title="Clear Terminal"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-3.5 font-mono text-xs space-y-2">
+                  {!fastResult ? (
+                    <div className="text-zinc-500 italic">
+                      Click &quot;Run Terminal&quot; or &quot;Compile &amp; Visualize&quot; to run your code right here.
+                    </div>
+                  ) : fastResult.errors.length > 0 ? (
+                    <div className="space-y-1.5 text-rose-300">
+                      <div className="flex items-center gap-1.5 font-bold text-rose-400">
+                        <AlertCircle className="w-4 h-4" />
+                        Compilation / Input Error:
+                      </div>
+                      {fastResult.errors.map((err, i) => (
+                        <div key={i} className="pl-5">
+                          Line {err.line}
+                          {err.column ? `:${err.column}` : ''}: {err.message}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      {fastResult.stackOverflow && (
+                        <div className="p-2.5 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-200 mb-2">
+                          {fastResult.stackOverflowReason}
+                        </div>
+                      )}
+                      <pre className="text-emerald-300 whitespace-pre-wrap break-words leading-relaxed">
+                        {fastResult.consoleOutput || '(program finished with no stdout output)'}
+                      </pre>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Bottom Playback Bar when visualizing inside Own Code */}
+      {rightMode === 'visualizer' && (
+        <BottomControlBar
+          mode="visual"
+          result={visualResult}
+          currentStepIndex={currentStepIndex}
+          isPlaying={isPlaying}
+          speed={speed}
+          onCompileAndRun={handleCompileAndVisualizeInPlace}
+          onStepBack={() => {
+            setIsPlaying(false);
+            setCurrentStepIndex((i) => Math.max(0, i - 1));
+          }}
+          onStepForward={() => {
+            setIsPlaying(false);
+            setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
+          }}
+          onTogglePlay={() => setIsPlaying((p) => !p)}
+          onReset={() => {
+            setIsPlaying(false);
+            setCurrentStepIndex(0);
+          }}
+          onScrub={(idx) => {
+            setIsPlaying(false);
+            setCurrentStepIndex(idx);
+          }}
+          onSpeedChange={onSpeedChange}
+          theme={theme}
+        />
+      )}
     </div>
   );
 };

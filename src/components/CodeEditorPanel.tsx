@@ -17,7 +17,7 @@ import type { DirHandle, SaveCodeResult } from '../utils/fileSystemVault';
 
 export type ThemeMode = 'light' | 'dark';
 
-interface ActiveLineMeta {
+export interface ActiveLineMeta {
   line: number;
   highlightType: LineHighlightType;
   inlineVars: Record<string, string>;
@@ -51,31 +51,31 @@ class InlineVarsWidget extends WidgetType {
 
     if (this.isPausedWaiting) {
       const badge = document.createElement('span');
-      badge.textContent = 'PAUSED — waiting for child call';
+      badge.textContent = 'WAITING ON CALL';
       badge.style.cssText = isLight
-        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#DBEAFE;color:#1D4ED8;border:1px solid #93C5FD;'
-        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(59,130,246,0.25);color:#93C5FD;border:1px solid rgba(59,130,246,0.5);';
+        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#E0F2FE;color:#0369A1;border:1px solid #7DD3FC;'
+        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(56,189,248,0.2);color:#7DD3FC;border:1px solid rgba(56,189,248,0.45);';
       wrap.appendChild(badge);
     } else if (this.highlightType === 'base-case') {
       const badge = document.createElement('span');
-      badge.textContent = 'BASE CASE TRUE';
+      badge.textContent = 'BASE CASE';
       badge.style.cssText = isLight
-        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#D1FAE5;color:#047857;border:1px solid #6EE7B7;'
-        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(16,185,129,0.25);color:#6EE7B7;border:1px solid rgba(16,185,129,0.5);';
+        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#CCFBF1;color:#0F766E;border:1px solid #5EEAD4;'
+        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(45,212,191,0.2);color:#5EEAD4;border:1px solid rgba(45,212,191,0.45);';
       wrap.appendChild(badge);
     } else if (this.highlightType === 'return') {
       const badge = document.createElement('span');
-      badge.textContent = 'RETURNING UP';
+      badge.textContent = 'RETURN';
       badge.style.cssText = isLight
-        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#F3E8FF;color:#7E22CE;border:1px solid #D8B4FE;'
-        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(168,85,247,0.25);color:#D8B4FE;border:1px solid rgba(168,85,247,0.5);';
+        ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#EDE9FE;color:#6D28D9;border:1px solid #C4B5FD;'
+        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(167,139,250,0.2);color:#C4B5FD;border:1px solid rgba(167,139,250,0.45);';
       wrap.appendChild(badge);
     } else if (this.highlightType === 'backtrack') {
       const badge = document.createElement('span');
-      badge.textContent = 'BACKTRACK / UNDO';
+      badge.textContent = 'BACKTRACK';
       badge.style.cssText = isLight
         ? 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:#FFE4E6;color:#BE123C;border:1px solid #FDA4AF;'
-        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(239,68,68,0.25);color:#FCA5A5;border:1px solid rgba(239,68,68,0.5);';
+        : 'font-size:10px;font-weight:700;padding:1px 8px;border-radius:9999px;background:rgba(251,113,133,0.2);color:#FDA4AF;border:1px solid rgba(251,113,133,0.45);';
       wrap.appendChild(badge);
     }
 
@@ -84,7 +84,7 @@ class InlineVarsWidget extends WidgetType {
       vars.textContent = `// ${this.text}`;
       vars.style.cssText = isLight
         ? 'font-size:11px;font-weight:600;color:#92400E;background:#FEF3C7;padding:1px 8px;border-radius:4px;border:1px solid #FCD34D;'
-        : 'font-size:11px;color:#FCD34D;background:rgba(15,23,42,0.9);padding:1px 8px;border-radius:4px;border:1px solid rgba(245,158,11,0.35);';
+        : 'font-size:11px;color:#FCD34D;background:#1A1E26;padding:1px 8px;border-radius:4px;border:1px solid rgba(245,158,11,0.35);';
       wrap.appendChild(vars);
     }
 
@@ -92,9 +92,9 @@ class InlineVarsWidget extends WidgetType {
   }
 }
 
-const setActiveLineEffect = StateEffect.define<ActiveLineMeta | null>();
+export const setActiveLineEffect = StateEffect.define<ActiveLineMeta | null>();
 
-const activeLineField = StateField.define<DecorationSet>({
+export const activeLineField = StateField.define<DecorationSet>({
   create() {
     return Decoration.none;
   },
@@ -132,38 +132,38 @@ const activeLineField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-const lightJavaHighlight = HighlightStyle.define([
+export const lightJavaHighlight = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.controlKeyword, t.operatorKeyword], color: '#7C3AED', fontWeight: '600' },
-  { tag: [t.typeName, t.className, t.standard(t.typeName)], color: '#0284C7', fontWeight: '600' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#2563EB', fontWeight: '600' },
+  { tag: [t.typeName, t.className, t.standard(t.typeName)], color: '#0F766E', fontWeight: '600' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#0284C7', fontWeight: '600' },
   { tag: [t.string, t.character], color: '#047857' },
   { tag: [t.number, t.integer, t.float], color: '#B45309', fontWeight: '600' },
   { tag: [t.bool, t.null], color: '#DC2626', fontWeight: '600' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: '#64748B', fontStyle: 'italic' },
-  { tag: [t.variableName, t.propertyName], color: '#0F172A' },
-  { tag: [t.operator, t.punctuation, t.brace, t.bracket, t.paren], color: '#334155' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: '#71717A', fontStyle: 'italic' },
+  { tag: [t.variableName, t.propertyName], color: '#18181B' },
+  { tag: [t.operator, t.punctuation, t.brace, t.bracket, t.paren], color: '#3F3F46' },
 ]);
 
-const studioLightEditorTheme = EditorView.theme(
+export const studioLightEditorTheme = EditorView.theme(
   {
     '&': {
       backgroundColor: '#FFFFFF',
-      color: '#0F172A',
+      color: '#18181B',
       height: '100%',
       fontSize: '13.5px',
       fontFamily: "'JetBrains Mono', monospace",
     },
     '.cm-content': {
-      caretColor: '#2563EB',
+      caretColor: '#0F766E',
       padding: '10px 0',
     },
     '.cm-line': {
-      color: '#0F172A',
+      color: '#18181B',
     },
     '.cm-gutters': {
-      backgroundColor: '#F8FAFC',
-      color: '#64748B',
-      borderRight: '1px solid #E2E8F0',
+      backgroundColor: '#FAF9F6',
+      color: '#71717A',
+      borderRight: '1px solid #E5E2DC',
       minWidth: '44px',
     },
     '.cm-activeLineGutter': {
@@ -172,10 +172,10 @@ const studioLightEditorTheme = EditorView.theme(
       fontWeight: '700',
     },
     '.cm-activeLine': {
-      backgroundColor: '#F8FAFC',
+      backgroundColor: '#FAF9F6',
     },
     '.cm-selectionBackground, ::selection': {
-      backgroundColor: '#BFDBFE !important',
+      backgroundColor: '#CCFBF1 !important',
     },
     '.cm-scroller': {
       overflow: 'auto',
@@ -186,11 +186,11 @@ const studioLightEditorTheme = EditorView.theme(
   { dark: false }
 );
 
-const studioDarkEditorTheme = EditorView.theme(
+export const studioDarkEditorTheme = EditorView.theme(
   {
     '&': {
-      backgroundColor: '#0B1120',
-      color: '#E2E8F0',
+      backgroundColor: '#0F1217',
+      color: '#E4E7EC',
       height: '100%',
       fontSize: '13.5px',
       fontFamily: "'JetBrains Mono', monospace",
@@ -200,18 +200,18 @@ const studioDarkEditorTheme = EditorView.theme(
       padding: '10px 0',
     },
     '.cm-gutters': {
-      backgroundColor: '#0F172A',
-      color: '#64748B',
-      borderRight: '1px solid #1E293B',
+      backgroundColor: '#13161B',
+      color: '#6B7280',
+      borderRight: '1px solid #262B36',
       minWidth: '44px',
     },
     '.cm-activeLineGutter': {
-      backgroundColor: '#1E293B',
+      backgroundColor: '#1A1E26',
       color: '#F59E0B',
       fontWeight: '700',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(30, 41, 59, 0.35)',
+      backgroundColor: 'rgba(26, 30, 38, 0.55)',
     },
     '.cm-scroller': {
       overflow: 'auto',
@@ -303,21 +303,23 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
 
   return (
     <div
-      className={`flex flex-col h-full rounded-xl overflow-hidden border shadow-sm ${
-        isLight ? 'bg-white border-slate-200' : 'bg-[#1E293B]/60 border-slate-800'
+      className={`flex flex-col h-full rounded-xl overflow-hidden border ${
+        isLight
+          ? 'bg-white border-[#E5E2DC] shadow-2xs'
+          : 'bg-[#13161B] border-[#262B36] shadow-sm'
       }`}
     >
       {/* Header */}
       <div
         className={`flex items-center justify-between px-3 py-2 border-b shrink-0 ${
-          isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0F172A] border-slate-800'
+          isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
         }`}
       >
         <div className="flex items-center gap-2">
-          <Code2 className={`w-4 h-4 ${isLight ? 'text-amber-600' : 'text-amber-400'}`} />
+          <Code2 className={`w-4 h-4 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
           <span
             className={`text-xs font-bold tracking-wide uppercase ${
-              isLight ? 'text-slate-800' : 'text-slate-200'
+              isLight ? 'text-zinc-800' : 'text-zinc-200'
             }`}
           >
             Java Editor
@@ -326,14 +328,14 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
             className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
               detectedEntryMode === 'main'
                 ? isLight
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                  ? 'bg-teal-50 text-teal-800 border-teal-200'
+                  : 'bg-teal-500/15 text-teal-300 border-teal-400/35'
                 : isLight
-                ? 'bg-sky-50 text-sky-700 border-sky-200'
-                : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                : 'bg-sky-500/15 text-sky-300 border-sky-400/35'
             }`}
           >
-            {detectedEntryMode === 'main' ? 'Class + main()' : 'Standalone Method'}
+            {detectedEntryMode === 'main' ? 'main()' : 'Method'}
           </span>
         </div>
 
@@ -345,11 +347,11 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
                 className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border transition cursor-pointer ${
                   saveFolderName
                     ? isLight
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                      ? 'bg-teal-50 text-teal-800 border-teal-300'
+                      : 'bg-teal-500/15 text-teal-300 border-teal-500/40'
                     : isLight
-                    ? 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    ? 'bg-white text-zinc-600 border-[#E5E2DC] hover:bg-zinc-100'
+                    : 'bg-[#1A1E26] text-zinc-300 border-[#2C323F] hover:bg-[#222732]'
                 }`}
                 title={saveFolderName ? `Saving into folder "${saveFolderName}" (click to change)` : 'Choose a local folder on your system'}
               >
@@ -358,11 +360,11 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
               </button>
               <button
                 onClick={() => void handleQuickSave()}
-                className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white transition cursor-pointer"
+                className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 transition cursor-pointer"
                 title="Save current Java code into your chosen folder"
               >
                 {savedNotice ? <Check className="w-3 h-3" /> : <Save className="w-3 h-3" />}
-                <span>{savedNotice ? 'Saved!' : 'Save'}</span>
+                <span>{savedNotice ? 'Saved' : 'Save'}</span>
               </button>
             </>
           )}
@@ -375,13 +377,13 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
                   ? 'bg-sky-100 text-sky-800 border-sky-300'
                   : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                 : isLight
-                ? 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                ? 'bg-white text-zinc-600 border-[#E5E2DC] hover:bg-zinc-100'
+                : 'bg-[#1A1E26] text-zinc-300 border-[#2C323F] hover:bg-[#222732]'
             }`}
             title="Provide custom stdin input for Scanner(System.in)"
           >
             <Keyboard className="w-3 h-3" />
-            <span>Input (stdin)</span>
+            <span>stdin</span>
             {inputOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
           </button>
 
@@ -390,7 +392,7 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
               className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded border ${
                 isLight
                   ? 'text-amber-800 bg-amber-100 border-amber-300'
-                  : 'text-amber-300 bg-amber-500/10 border-amber-500/30'
+                  : 'text-amber-300 bg-amber-500/15 border-amber-400/35'
               }`}
             >
               L{activeLine}
@@ -405,7 +407,7 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
           className={`px-3 py-2 border-b flex items-start gap-2 shrink-0 ${
             isLight
               ? 'bg-rose-50 border-rose-200 text-rose-800'
-              : 'bg-rose-950/70 border-rose-500/40 text-rose-200'
+              : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
           }`}
         >
           <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
@@ -445,35 +447,35 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
         />
       </div>
 
-      {/* Program Input (stdin) Drawer for Scanner / BufferedReader */}
+      {/* Program Input (stdin) Drawer */}
       {inputOpen && (
         <div
           className={`p-2.5 border-t shrink-0 ${
-            isLight ? 'bg-sky-50/70 border-sky-200' : 'bg-sky-950/30 border-sky-800/60'
+            isLight ? 'bg-sky-50/70 border-sky-200' : 'bg-[#13161B] border-[#262B36]'
           }`}
         >
           <div className="flex items-center justify-between mb-1.5">
             <label
               className={`text-[11px] font-bold flex items-center gap-1.5 ${
-                isLight ? 'text-sky-900' : 'text-sky-200'
+                isLight ? 'text-sky-900' : 'text-sky-300'
               }`}
             >
               <Keyboard className="w-3.5 h-3.5" />
-              Program Input (stdin for Scanner / System.in)
+              Program Input (stdin)
             </label>
-            <span className={`text-[10px] ${isLight ? 'text-sky-700' : 'text-sky-400'}`}>
-              Enter values before clicking Compile &amp; Visualize
+            <span className={`text-[10px] ${isLight ? 'text-sky-700' : 'text-zinc-400'}`}>
+              Used by Scanner / BufferedReader
             </span>
           </div>
           <textarea
             value={stdinInput}
             onChange={(e) => onStdinChange(e.target.value)}
             rows={2}
-            placeholder="Example: 5  (or multiple values separated by spaces / new lines)"
+            placeholder="Example: 5  (values separated by spaces or new lines)"
             className={`w-full px-2.5 py-1.5 rounded-lg border font-mono text-xs focus:outline-none resize-none ${
               isLight
-                ? 'bg-white border-sky-300 text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
-                : 'bg-[#0B1120] border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-sky-400'
+                ? 'bg-white border-sky-300 text-zinc-900 placeholder:text-zinc-400 focus:border-sky-500'
+                : 'bg-[#0D0F12] border-[#2C323F] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-400'
             }`}
           />
         </div>
@@ -483,24 +485,24 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
       <div
         className={`px-3 py-1.5 border-t flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium shrink-0 ${
           isLight
-            ? 'bg-slate-50 border-slate-200 text-slate-600'
-            : 'bg-[#0F172A] border-slate-800 text-slate-400'
+            ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-600'
+            : 'bg-[#13161B] border-[#262B36] text-zinc-400'
         }`}
       >
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Executing
+          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Executing
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" /> Recursive Call
+          <span className="w-2 h-2 rounded-full bg-sky-500 inline-block" /> Call
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Base Case
+          <span className="w-2 h-2 rounded-full bg-teal-500 inline-block" /> Base Case
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block" /> Return
+          <span className="w-2 h-2 rounded-full bg-violet-500 inline-block" /> Return
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Backtrack
+          <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" /> Backtrack
         </span>
       </div>
     </div>

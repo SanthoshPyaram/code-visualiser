@@ -55,13 +55,13 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
   return (
     <div
       className={`flex-1 min-h-0 flex flex-col overflow-hidden ${
-        isLight ? 'bg-slate-50' : 'bg-[#0B1120]'
+        isLight ? 'bg-[#F6F5F1]' : 'bg-[#0D0F12]'
       }`}
     >
       {/* Top Filter Banner */}
       <div
         className={`px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#0F172A] border-slate-800'
+          isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
         }`}
       >
         <div className="flex items-center gap-3">
@@ -69,8 +69,8 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
             onClick={onBack}
             className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
               isLight
-                ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                ? 'bg-[#FAF9F6] hover:bg-zinc-100 border-[#E5E2DC] text-zinc-700'
+                : 'bg-[#1A1E26] hover:bg-[#222732] border-[#2C323F] text-zinc-200'
             }`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -78,16 +78,16 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
           </button>
           <div
             className={`w-9 h-9 rounded-xl border flex items-center justify-center ${
-              isLight ? 'bg-amber-100 border-amber-300' : 'bg-amber-500/15 border-amber-500/30'
+              isLight ? 'bg-teal-50 border-teal-200' : 'bg-teal-500/15 border-teal-500/30'
             }`}
           >
-            <BookOpen className={`w-5 h-5 ${isLight ? 'text-amber-700' : 'text-amber-400'}`} />
+            <BookOpen className={`w-5 h-5 ${isLight ? 'text-teal-700' : 'text-teal-400'}`} />
           </div>
           <div>
-            <h2 className={`text-sm sm:text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              All-Java Problem Library ({PROBLEMS_DATABASE.length} Visual Programs)
+            <h2 className={`text-sm sm:text-base font-bold ${isLight ? 'text-zinc-900' : 'text-zinc-100'}`}>
+              Problem Library ({PROBLEMS_DATABASE.length} Visual Programs)
             </h2>
-            <p className={`text-xs ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+            <p className={`text-xs ${isLight ? 'text-zinc-600' : 'text-zinc-400'}`}>
               Click any problem to load &amp; visualize it immediately in the studio
             </p>
           </div>
@@ -95,16 +95,16 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
           <div className="relative min-w-[230px] max-w-md flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search problems (e.g., N-Queens, Sudoku, Tree, Matrix, Graph)..."
+              placeholder="Search problems (e.g., Linked List, N-Queens, Tree, String, Graph)..."
               className={`w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs focus:outline-none ${
                 isLight
-                  ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-amber-500'
-                  : 'bg-[#0B1120] border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-amber-400'
+                  ? 'bg-[#FAF9F6] border-[#E5E2DC] text-zinc-900 placeholder:text-zinc-400 focus:border-teal-600'
+                  : 'bg-[#0D0F12] border-[#2C323F] text-zinc-100 placeholder:text-zinc-500 focus:border-teal-400'
               }`}
             />
           </div>
@@ -116,10 +116,10 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
                 onClick={() => setDifficulty(d)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                   difficulty === d
-                    ? 'bg-amber-500 text-white border-amber-500'
+                    ? 'bg-teal-600 text-white border-teal-600'
                     : isLight
-                    ? 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-[#FAF9F6] text-zinc-700 border-[#E5E2DC] hover:bg-zinc-100'
+                    : 'bg-[#1A1E26] text-zinc-400 border-[#262B36] hover:text-zinc-200'
                 }`}
               >
                 {d}
@@ -127,8 +127,8 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
             ))}
           </div>
 
-          <span className="text-xs font-mono text-slate-500">
-            <span className={`font-bold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
+          <span className="text-xs font-mono text-zinc-500">
+            <span className={`font-bold ${isLight ? 'text-teal-700' : 'text-teal-300'}`}>
               {filtered.length}
             </span>{' '}
             shown
@@ -140,7 +140,7 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <aside
           className={`w-64 sm:w-72 border-r overflow-y-auto p-3 space-y-1 shrink-0 hidden md:block ${
-            isLight ? 'border-slate-200 bg-white' : 'border-slate-800 bg-[#0F172A]/70'
+            isLight ? 'border-[#E5E2DC] bg-white' : 'border-[#262B36] bg-[#13161B]'
           }`}
         >
           <button
@@ -148,14 +148,14 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
             className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between transition cursor-pointer border ${
               selectedModule === 'all'
                 ? isLight
-                  ? 'bg-amber-100 text-amber-900 border-amber-300'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                  ? 'bg-teal-50 text-teal-900 border-teal-300'
+                  : 'bg-teal-500/15 text-teal-300 border-teal-500/35'
                 : isLight
-                ? 'text-slate-700 hover:bg-slate-100 border-transparent'
-                : 'text-slate-300 hover:bg-slate-800/60 border-transparent'
+                ? 'text-zinc-700 hover:bg-zinc-100 border-transparent'
+                : 'text-zinc-300 hover:bg-[#1A1E26] border-transparent'
             }`}
           >
-            <span>All 10 Modules</span>
+            <span>All {MODULE_LIST.length} Modules</span>
             <span className="font-mono text-[11px] opacity-80">{PROBLEMS_DATABASE.length}</span>
           </button>
 
@@ -228,11 +228,11 @@ export const ProblemLibraryPage: React.FC<ProblemLibraryPageProps> = ({
                       className={`text-left p-3.5 rounded-xl border transition flex flex-col justify-between gap-2.5 cursor-pointer group ${
                         isActive
                           ? isLight
-                            ? 'bg-amber-50 border-amber-400 shadow-xs'
-                            : 'bg-amber-500/10 border-amber-400/70'
+                            ? 'bg-teal-50 border-teal-500 shadow-2xs'
+                            : 'bg-teal-500/10 border-teal-400/70'
                           : isLight
-                          ? 'bg-white border-slate-200 hover:border-sky-400 hover:shadow-md'
-                          : 'bg-[#1E293B]/60 border-slate-800 hover:border-sky-500/50 hover:bg-[#1E293B]'
+                          ? 'bg-white border-[#E5E2DC] hover:border-teal-500 hover:shadow-sm'
+                          : 'bg-[#13161B] border-[#262B36] hover:border-teal-400/60 hover:bg-[#1A1E26]'
                       }`}
                     >
                       <div>

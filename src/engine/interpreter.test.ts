@@ -529,4 +529,54 @@ public class Main {
     }
     expect(failures).toEqual([]);
   });
+
+  it('deduplicates LinkedList chains, attaches pointer badges, detects cycles/doubly links, and suppresses raw Node heap clutter', () => {
+    const llCode = `public class Main {
+  static class Node {
+    int val;
+    Node next;
+    Node(int v) { val = v; }
+  }
+  public static void main(String[] args) {
+    Node head = new Node(10);
+    head.next = new Node(20);
+    head.next.next = new Node(30);
+    Node curr = head.next;
+    Node prev = null;
+    System.out.println(curr.val);
+  }
+}`;
+    const res = executeJavaProgram(llCode, { mode: 'visual' });
+    expect(res.success).toBe(true);
+    const lastStep = res.steps[res.steps.length - 1];
+    expect(lastStep.dataStructures.linkedLists.length).toBe(1);
+    const ll = lastStep.dataStructures.linkedLists[0];
+    expect(ll.nodes.map((n) => n.val)).toEqual(['10', '20', '30']);
+    expect(ll.nodes[0].pointers).toContain('head');
+    expect(ll.nodes[1].pointers).toContain('curr');
+    expect(ll.nullPointers).toContain('prev');
+    expect(lastStep.dataStructures.heapObjects).toEqual([]);
+    expect(lastStep.dataStructures.classHierarchy).toEqual([]);
+
+    const cycleCode = `public class Main {
+  static class DNode {
+    int val;
+    DNode next;
+    DNode prev;
+    DNode(int v) { val = v; }
+  }
+  public static void main(String[] args) {
+    DNode a = new DNode(1);
+    DNode b = new DNode(2);
+    a.next = b; b.prev = a;
+    b.next = a;
+    System.out.println(a.next.val);
+  }
+}`;
+    const cRes = executeJavaProgram(cycleCode, { mode: 'visual' });
+    expect(cRes.success).toBe(true);
+    const cLast = cRes.steps[cRes.steps.length - 1];
+    expect(cLast.dataStructures.linkedLists[0].isDoubly).toBe(true);
+    expect(cLast.dataStructures.linkedLists[0].cycleToId).toBe(cLast.dataStructures.linkedLists[0].nodes[0].id);
+  });
 });

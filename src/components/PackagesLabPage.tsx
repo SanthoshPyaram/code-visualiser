@@ -58,20 +58,20 @@ const lightJavaHighlight = HighlightStyle.define([
 
 const lightThemeExt = EditorView.theme(
   {
-    '&': { backgroundColor: '#FFFFFF', color: '#0F172A', height: '100%', fontSize: '13.5px' },
+    '&': { backgroundColor: '#FFFFFF', color: '#18181B', height: '100%', fontSize: '13.5px' },
     '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#F8FAFC', color: '#64748B', borderRight: '1px solid #E2E8F0', minWidth: '44px' },
-    '.cm-scroller': { overflow: 'auto', fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", lineHeight: '1.6' },
+    '.cm-gutters': { backgroundColor: '#FAF9F6', color: '#71717A', borderRight: '1px solid #E5E2DC', minWidth: '44px' },
+    '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", lineHeight: '1.6' },
   },
   { dark: false }
 );
 
 const darkThemeExt = EditorView.theme(
   {
-    '&': { backgroundColor: '#0B1120', color: '#E2E8F0', height: '100%', fontSize: '13.5px' },
+    '&': { backgroundColor: '#0F1217', color: '#E4E7EC', height: '100%', fontSize: '13.5px' },
     '.cm-content': { padding: '12px 0' },
-    '.cm-gutters': { backgroundColor: '#0F172A', color: '#64748B', borderRight: '1px solid #1E293B', minWidth: '44px' },
-    '.cm-scroller': { overflow: 'auto', fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", lineHeight: '1.6' },
+    '.cm-gutters': { backgroundColor: '#13161B', color: '#6B7280', borderRight: '1px solid #262B36', minWidth: '44px' },
+    '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", lineHeight: '1.6' },
   },
   { dark: true }
 );
@@ -434,9 +434,9 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex-1 flex flex-col overflow-hidden bg-[#F6F5F1] text-zinc-900 dark:bg-[#0D0F12] dark:text-zinc-100">
       {/* Top IDE Banner & Presets + Shared Own-Code Folder Sync */}
-      <div className="px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 flex items-center justify-between flex-wrap gap-3">
+      <div className="px-4 py-2.5 bg-white border-b border-[#E5E2DC] dark:bg-[#13161B] dark:border-[#262B36] flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-wrap">
           <button
             onClick={onBack}

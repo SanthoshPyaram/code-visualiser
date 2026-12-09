@@ -76,42 +76,51 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
     ? 'StackOverflowError'
     : mode === 'fast'
     ? `Executed (${result.executionTimeMs}ms)`
-    : 'Compiled Successfully';
+    : 'Compiled';
 
   const statusColor = !result
-    ? 'text-slate-500'
+    ? 'text-zinc-500'
     : result.errors.length > 0 || result.stackOverflow
     ? isLight
       ? 'text-rose-700'
       : 'text-rose-400'
     : isLight
-    ? 'text-emerald-700'
-    : 'text-emerald-400';
+    ? 'text-teal-700'
+    : 'text-teal-400';
 
-  const slower = () => onSpeedChange(Math.max(0.25, Number((speed - 0.25).toFixed(2))));
-  const faster = () => onSpeedChange(Math.min(4, Number((speed + 0.25).toFixed(2))));
+  const slower = () => {
+    const step = speed <= 0.5 ? 0.05 : 0.25;
+    onSpeedChange(Math.max(0.1, Number((speed - step).toFixed(2))));
+  };
+
+  const faster = () => {
+    const step = speed < 0.5 ? 0.05 : 0.25;
+    onSpeedChange(Math.min(4, Number((speed + step).toFixed(2))));
+  };
 
   return (
     <div
-      className={`border rounded-xl overflow-hidden shrink-0 shadow-sm ${
-        isLight ? 'bg-white border-slate-200' : 'bg-[#0F172A] border-slate-800'
+      className={`border rounded-xl overflow-hidden shrink-0 ${
+        isLight
+          ? 'bg-white border-[#E5E2DC] shadow-2xs'
+          : 'bg-[#13161B] border-[#262B36] shadow-sm'
       }`}
     >
       {/* StackOverflowError Explained Banner */}
       {result?.stackOverflow && (
         <div
-          className={`px-4 py-2.5 border-b flex items-start gap-3 ${
+          className={`px-4 py-2 border-b flex items-start gap-3 ${
             isLight
               ? 'bg-rose-50 border-rose-200 text-rose-900'
-              : 'bg-rose-950/75 border-rose-500/40 text-rose-100'
+              : 'bg-rose-950/60 border-rose-500/40 text-rose-100'
           }`}
         >
           <AlertTriangle
-            className={`w-5 h-5 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`}
+            className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`}
           />
           <div className="text-xs">
             <span className={`font-bold ${isLight ? 'text-rose-700' : 'text-rose-300'}`}>
-              StackOverflowError Explained:{' '}
+              StackOverflowError:{' '}
             </span>
             {result.stackOverflowReason}
           </div>
@@ -121,13 +130,13 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       {/* Playback & Scrubber Bar */}
       <div
         className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-3 ${
-          isLight ? 'border-slate-200 bg-slate-50/70' : 'border-slate-800'
+          isLight ? 'border-[#E5E2DC] bg-[#FAF9F6]' : 'border-[#262B36] bg-[#0F1217]'
         }`}
       >
         <div className="flex items-center gap-1.5">
           <button
             onClick={onCompileAndRun}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs transition shadow-2xs cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5" />
             {mode === 'visual' ? 'Compile & Visualize' : 'Compile & Run'}
@@ -135,14 +144,14 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
 
           {mode === 'visual' && (
             <>
-              <div className={`h-5 w-px mx-1 ${isLight ? 'bg-slate-300' : 'bg-slate-800'}`} />
+              <div className={`h-5 w-px mx-1 ${isLight ? 'bg-[#E5E2DC]' : 'bg-[#262B36]'}`} />
               <button
                 onClick={onStepBack}
                 disabled={currentStepIndex <= 0 || steps.length === 0}
                 className={`p-1.5 rounded-lg disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
                   isLight
-                    ? 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-800'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                    ? 'bg-white border border-[#E5E2DC] hover:bg-zinc-100 text-zinc-800'
+                    : 'bg-[#1A1E26] border border-[#2C323F] hover:bg-[#222732] text-zinc-200'
                 }`}
                 title="Step Backward (Left Arrow)"
               >
@@ -151,7 +160,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               <button
                 onClick={onTogglePlay}
                 disabled={steps.length === 0}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-35 text-white font-bold text-xs transition cursor-pointer disabled:cursor-not-allowed"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-35 text-zinc-950 font-bold text-xs transition cursor-pointer disabled:cursor-not-allowed"
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 {isPlaying ? 'Pause' : 'Play'}
@@ -161,8 +170,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 disabled={currentStepIndex >= steps.length - 1 || steps.length === 0}
                 className={`p-1.5 rounded-lg disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
                   isLight
-                    ? 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-800'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                    ? 'bg-white border border-[#E5E2DC] hover:bg-zinc-100 text-zinc-800'
+                    : 'bg-[#1A1E26] border border-[#2C323F] hover:bg-[#222732] text-zinc-200'
                 }`}
                 title="Step Forward (Right Arrow)"
               >
@@ -173,8 +182,8 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
                 disabled={steps.length === 0}
                 className={`p-1.5 rounded-lg disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed ${
                   isLight
-                    ? 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-700'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                    ? 'bg-white border border-[#E5E2DC] hover:bg-zinc-100 text-zinc-700'
+                    : 'bg-[#1A1E26] border border-[#2C323F] hover:bg-[#222732] text-zinc-300'
                 }`}
                 title="Reset to Step 1"
               >
@@ -186,7 +195,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
 
         {/* Scrubber */}
         {mode === 'visual' && (
-          <div className="flex items-center gap-3 flex-1 min-w-[200px] max-w-md">
+          <div className="flex items-center gap-3 flex-1 min-w-[180px] max-w-md">
             <input
               type="range"
               min={0}
@@ -194,13 +203,13 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               value={steps.length > 0 ? currentStepIndex : 0}
               onChange={(e) => onScrub(Number(e.target.value))}
               disabled={steps.length === 0}
-              className={`flex-1 accent-amber-500 h-1.5 rounded-lg cursor-pointer ${
-                isLight ? 'bg-slate-200' : 'bg-slate-800'
+              className={`flex-1 accent-teal-600 h-1.5 rounded-lg cursor-pointer ${
+                isLight ? 'bg-zinc-200' : 'bg-[#262B36]'
               }`}
             />
             <span
-              className={`font-mono text-[11px] font-semibold shrink-0 min-w-[88px] text-right ${
-                isLight ? 'text-slate-700' : 'text-slate-300'
+              className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 min-w-[88px] text-right ${
+                isLight ? 'text-zinc-700' : 'text-zinc-300'
               }`}
             >
               Step {steps.length > 0 ? currentStepIndex + 1 : 0} / {steps.length}
@@ -208,32 +217,45 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           </div>
         )}
 
-        {/* Speed Control with - and + Symbols */}
+        {/* Speed Control: 0.1x minimum up to 4x */}
         {mode === 'visual' && (
           <div className="flex items-center gap-1.5 text-xs">
-            <Gauge className={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`} />
+            <Gauge className={`w-3.5 h-3.5 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`} />
+            <button
+              onClick={() => onSpeedChange(0.1)}
+              className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold transition cursor-pointer ${
+                speed === 0.1
+                  ? 'bg-teal-600 text-white border-teal-600'
+                  : isLight
+                  ? 'bg-white border-[#E5E2DC] text-zinc-600 hover:bg-zinc-100'
+                  : 'bg-[#1A1E26] border-[#2C323F] text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Set ultra-slow 0.1x speed"
+            >
+              0.1x
+            </button>
             <button
               onClick={slower}
-              disabled={speed <= 0.25}
+              disabled={speed <= 0.1}
               className={`w-6 h-6 rounded-md border flex items-center justify-center font-bold transition cursor-pointer disabled:opacity-35 ${
                 isLight
-                  ? 'bg-white border-slate-300 hover:bg-slate-100 text-slate-800'
-                  : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200'
+                  ? 'bg-white border-[#E5E2DC] hover:bg-zinc-100 text-zinc-800'
+                  : 'bg-[#1A1E26] border-[#2C323F] hover:bg-[#222732] text-zinc-200'
               }`}
-              title="Slower (-0.25x)"
+              title="Slower"
               aria-label="Decrease speed"
             >
               <Minus className="w-3 h-3" />
             </button>
             <input
               type="range"
-              min={0.25}
+              min={0.1}
               max={4}
-              step={0.25}
+              step={0.05}
               value={speed}
               onChange={(e) => onSpeedChange(Number(e.target.value))}
-              className={`w-20 accent-sky-600 h-1.5 rounded-lg cursor-pointer ${
-                isLight ? 'bg-slate-200' : 'bg-slate-800'
+              className={`w-20 accent-amber-500 h-1.5 rounded-lg cursor-pointer ${
+                isLight ? 'bg-zinc-200' : 'bg-[#262B36]'
               }`}
             />
             <button
@@ -241,17 +263,17 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               disabled={speed >= 4}
               className={`w-6 h-6 rounded-md border flex items-center justify-center font-bold transition cursor-pointer disabled:opacity-35 ${
                 isLight
-                  ? 'bg-white border-slate-300 hover:bg-slate-100 text-slate-800'
-                  : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200'
+                  ? 'bg-white border-[#E5E2DC] hover:bg-zinc-100 text-zinc-800'
+                  : 'bg-[#1A1E26] border-[#2C323F] hover:bg-[#222732] text-zinc-200'
               }`}
-              title="Faster (+0.25x)"
+              title="Faster"
               aria-label="Increase speed"
             >
               <Plus className="w-3 h-3" />
             </button>
             <span
-              className={`font-mono text-[11px] font-bold w-11 text-center ${
-                isLight ? 'text-sky-700' : 'text-sky-300'
+              className={`font-mono text-[11px] font-bold w-11 text-center tabular-nums ${
+                isLight ? 'text-teal-700' : 'text-teal-300'
               }`}
             >
               {speed}x
@@ -263,31 +285,30 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       {/* Metrics + Console Row */}
       <div
         className={`grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x ${
-          isLight ? 'divide-slate-200' : 'divide-slate-800'
+          isLight ? 'divide-[#E5E2DC]' : 'divide-[#262B36]'
         }`}
       >
-        {/* Live Metrics */}
         <div className="lg:col-span-5 px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <div>
-            <span className="text-slate-500">Total Calls: </span>
-            <span className={`font-mono font-bold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
+            <span className="text-zinc-500">Calls: </span>
+            <span className={`font-mono font-bold tabular-nums ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
               {liveMetrics.totalCalls}
             </span>
           </div>
           <div>
-            <span className="text-slate-500">Max Stack Depth: </span>
-            <span className={`font-mono font-bold ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
+            <span className="text-zinc-500">Max Depth: </span>
+            <span className={`font-mono font-bold tabular-nums ${isLight ? 'text-sky-700' : 'text-sky-300'}`}>
               {liveMetrics.maxDepth}
             </span>
           </div>
           <div>
-            <span className="text-slate-500">Base Cases Hit: </span>
-            <span className={`font-mono font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>
+            <span className="text-zinc-500">Base Hits: </span>
+            <span className={`font-mono font-bold tabular-nums ${isLight ? 'text-teal-700' : 'text-teal-300'}`}>
               {liveMetrics.baseCasesHit}
             </span>
           </div>
           <div>
-            <span className="text-slate-500">Status: </span>
+            <span className="text-zinc-500">Status: </span>
             <span className={`font-bold ${statusColor}`}>{statusLabel}</span>
           </div>
         </div>
@@ -296,18 +317,18 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         <div
           className={`lg:col-span-7 px-3 py-2 flex items-start gap-2.5 overflow-y-auto transition-all ${
             expandedConsole ? 'max-h-48' : 'max-h-20'
-          } ${isLight ? 'bg-slate-900 text-emerald-300' : 'bg-[#0B1120]/80 text-emerald-300'}`}
+          } ${isLight ? 'bg-[#18181B] text-emerald-300' : 'bg-[#090B0E] text-emerald-300'}`}
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-300 shrink-0 pt-0.5">
-            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-zinc-400 shrink-0 pt-0.5">
+            <Terminal className="w-3.5 h-3.5 text-teal-400" />
             Console
           </div>
           <pre className="font-mono text-xs text-emerald-300 whitespace-pre-wrap break-words flex-1 leading-relaxed">
-            {consoleText ? consoleText : <span className="text-slate-500">(no output yet)</span>}
+            {consoleText ? consoleText : <span className="text-zinc-500">(no output yet)</span>}
           </pre>
           <button
             onClick={() => setExpandedConsole((e) => !e)}
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 shrink-0 cursor-pointer"
+            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 shrink-0 cursor-pointer"
             title={expandedConsole ? 'Collapse Console' : 'Expand Console'}
           >
             {expandedConsole ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}

@@ -33,7 +33,7 @@ const QUICK_PROMPTS = [
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'bot',
-  text: 'Welcome to the Recursion Helper Tutor Bot! I can read your current Java code, explain the active step or call stack, debug syntax or StackOverflow errors, analyze time complexity, and search all 202 problems for you.',
+  text: 'Welcome to the JavaLens Code Tutor! I can read your active Java code, explain the current step, debug syntax or StackOverflow errors, analyze complexity, and search all 216+ visual problems for you.',
 };
 
 export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
@@ -78,13 +78,13 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
   return (
     <div
       className={`flex-1 min-h-0 flex flex-col overflow-hidden ${
-        isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#0B1120] text-slate-100'
+        isLight ? 'bg-[#F6F5F1] text-zinc-900' : 'bg-[#0D0F12] text-zinc-100'
       }`}
     >
       {/* Top Page Bar with Back & Close Buttons */}
       <div
         className={`px-4 sm:px-6 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
-          isLight ? 'bg-white border-slate-200' : 'bg-[#0F172A] border-slate-800'
+          isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
         }`}
       >
         <div className="flex items-center gap-3">
@@ -92,8 +92,8 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
             onClick={onBack}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
               isLight
-                ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                ? 'bg-[#FAF9F6] hover:bg-zinc-100 border-[#E5E2DC] text-zinc-800'
+                : 'bg-[#1A1E26] hover:bg-[#222732] border-[#2C323F] text-zinc-200'
             }`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -101,13 +101,13 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
           </button>
 
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-2xs">
               <Bot className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-bold">Recursion Helper Tutor Bot</h2>
-              <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Context-aware assistant for Java recursion, debugging, complexity &amp; problem search
+              <h2 className="text-sm sm:text-base font-bold">JavaLens Code Tutor</h2>
+              <p className={`text-[11px] ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                Context-aware assistant for Java debugging, complexity &amp; problem search
               </p>
             </div>
           </div>
@@ -118,8 +118,8 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
             onClick={() => setMessages([INITIAL_MESSAGE])}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
               isLight
-                ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-600'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                ? 'bg-white hover:bg-zinc-100 border-[#E5E2DC] text-zinc-600'
+                : 'bg-[#1A1E26] hover:bg-[#222732] border-[#2C323F] text-zinc-300'
             }`}
             title="Clear chat history"
           >
@@ -145,8 +145,8 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
       <div className="flex-1 min-h-0 p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 max-w-6xl w-full mx-auto overflow-hidden">
         {/* Left Context & Quick Prompts Sidebar */}
         <aside
-          className={`lg:col-span-4 rounded-2xl border p-4 flex flex-col gap-4 overflow-y-auto shadow-xs ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#0F172A] border-slate-800'
+          className={`lg:col-span-4 rounded-2xl border p-4 flex flex-col gap-4 overflow-y-auto shadow-2xs ${
+            isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
           }`}
         >
           <div>
@@ -222,8 +222,8 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
 
         {/* Right Chat Thread */}
         <section
-          className={`lg:col-span-8 rounded-2xl border shadow-xs flex flex-col min-h-0 overflow-hidden ${
-            isLight ? 'bg-white border-slate-200' : 'bg-[#0F172A] border-slate-800'
+          className={`lg:col-span-8 rounded-2xl border shadow-2xs flex flex-col min-h-0 overflow-hidden ${
+            isLight ? 'bg-white border-[#E5E2DC]' : 'bg-[#13161B] border-[#262B36]'
           }`}
         >
           <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
@@ -232,17 +232,17 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
               return (
                 <div key={msg.id} className={`flex gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}>
                   {!isUser && (
-                    <div className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-7 h-7 rounded-full bg-teal-600 text-white flex items-center justify-center shrink-0 mt-0.5">
                       <Bot className="w-4 h-4" />
                     </div>
                   )}
                   <div
                     className={`max-w-[82%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
                       isUser
-                        ? 'bg-indigo-600 text-white shadow-xs'
+                        ? 'bg-teal-600 text-white shadow-2xs'
                         : isLight
-                        ? 'bg-slate-100 text-slate-800 border border-slate-200'
-                        : 'bg-slate-800/80 text-slate-100 border border-slate-700'
+                        ? 'bg-[#FAF9F6] text-zinc-800 border border-[#E5E2DC]'
+                        : 'bg-[#1A1E26] text-zinc-100 border border-[#2C323F]'
                     }`}
                   >
                     {msg.text}
@@ -255,13 +255,13 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
                             onClick={() => onSelectProblem(prob)}
                             className={`text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
                               isLight
-                                ? 'bg-white border-indigo-200 hover:border-indigo-400 text-slate-900 shadow-xs'
-                                : 'bg-[#0F172A] border-indigo-500/40 hover:border-indigo-400 text-slate-100'
+                                ? 'bg-white border-teal-200 hover:border-teal-500 text-zinc-900 shadow-2xs'
+                                : 'bg-[#13161B] border-teal-500/35 hover:border-teal-400 text-zinc-100'
                             }`}
                           >
                             <div className="min-w-0">
                               <div className="font-bold text-xs truncate">{prob.title}</div>
-                              <div className="text-[10px] text-slate-500">
+                              <div className="text-[10px] text-zinc-500">
                                 Module {prob.moduleId} • {prob.difficulty}
                               </div>
                             </div>
@@ -274,7 +274,7 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
                   {isUser && (
                     <div
                       className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                        isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-700 text-slate-200'
+                        isLight ? 'bg-zinc-200 text-zinc-700' : 'bg-[#1A1E26] text-zinc-200'
                       }`}
                     >
                       <User className="w-4 h-4" />
@@ -291,24 +291,24 @@ export const RecursionChatbotPage: React.FC<RecursionChatbotPageProps> = ({
               sendQuery(input);
             }}
             className={`p-3 border-t flex items-center gap-2.5 shrink-0 ${
-              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0B1120] border-slate-800'
+              isLight ? 'bg-[#FAF9F6] border-[#E5E2DC]' : 'bg-[#0D0F12] border-[#262B36]'
             }`}
           >
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything about your Java code, errors, complexity, or 202 problems..."
+              placeholder="Ask anything about your Java code, errors, complexity, or problems..."
               className={`flex-1 px-3.5 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none ${
                 isLight
-                  ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                  : 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-indigo-400'
+                  ? 'bg-white border-[#E5E2DC] text-zinc-900 placeholder:text-zinc-400 focus:border-teal-600'
+                  : 'bg-[#13161B] border-[#2C323F] text-zinc-100 placeholder:text-zinc-500 focus:border-teal-400'
               }`}
             />
             <button
               type="submit"
               disabled={!input.trim()}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               Send
