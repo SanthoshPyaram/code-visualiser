@@ -181,4 +181,143 @@ describe('Java Packages & Access Modifiers Learning Environment', () => {
     expect(writtenFiles.has('com/shop/services/CartService.java')).toBe(true);
     expect(writtenFiles.has('com/shop/Main.java')).toBe(true);
   });
+
+  it('supports cross-package interfaces (default/static methods, @Override, nested types, anonymous classes) and per-class initializers', () => {
+    const files = [
+      {
+        path: 'com/acme/contracts/Formatter.java',
+        code: `package com.acme.contracts;
+
+public interface Formatter {
+  String PREFIX = "[Acme] ";
+
+  String format(String input);
+
+  default String shout(String input) {
+    return PREFIX + format(input).toUpperCase();
+  }
+
+  static String version() {
+    return "v1";
+  }
+
+  class Meta {
+    public static String tag() { return "meta"; }
+  }
+}
+`,
+      },
+      {
+        path: 'com/acme/impl/Helper.java',
+        code: `package com.acme.impl;
+
+class Helper {
+  static String clean(String s) {
+    return s.trim();
+  }
+}
+`,
+      },
+      {
+        path: 'com/acme/impl/FancyFormatter.java',
+        code: `package com.acme.impl;
+import com.acme.contracts.Formatter;
+
+public class FancyFormatter implements Formatter {
+  private static String staticTag = Helper.clean("  static-ok  ");
+  private String instanceTag = Helper.clean("  inst-ok  ");
+
+  @Override
+  public String format(String input) {
+    return Helper.clean(input) + ":" + staticTag + ":" + instanceTag;
+  }
+}
+`,
+      },
+      {
+        path: 'com/acme/app/Main.java',
+        code: `package com.acme.app;
+import com.acme.contracts.Formatter;
+import com.acme.impl.FancyFormatter;
+
+public class Main {
+  public static void main(String[] args) {
+    Formatter f = new FancyFormatter();
+    Formatter anon = new Formatter() {
+      @Override
+      public String format(String input) {
+        return "anon-" + input;
+      }
+    };
+    System.out.println(Formatter.version());
+    System.out.println(Formatter.Meta.tag());
+    System.out.println(f.shout(" hi "));
+    System.out.println(anon.shout("yo"));
+  }
+}
+`,
+      },
+    ];
+
+    const res = executeJavaProject(files, { mode: 'fast', entryFilePath: 'com/acme/app/Main.java' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim().split(/\r?\n/)).toEqual([
+      'v1',
+      'meta',
+      '[Acme] HI:STATIC-OK:INST-OK',
+      '[Acme] ANON-YO',
+    ]);
+  });
+
+  it('instantiates user-defined LinkedList + Node classes across packages instead of java.util.LinkedList', () => {
+    const files = [
+      {
+        path: 'ds/Node.java',
+        code: `package ds;
+public class Node {
+  public int value;
+  public Node next;
+  public Node(int value) { this.value = value; }
+}
+`,
+      },
+      {
+        path: 'ds/LinkedList.java',
+        code: `package ds;
+public class LinkedList {
+  public Node head;
+  public void pushFront(int v) {
+    Node n = new Node(v);
+    n.next = head;
+    head = n;
+  }
+}
+`,
+      },
+      {
+        path: 'app/Main.java',
+        code: `package app;
+import ds.LinkedList;
+
+public class Main {
+  public static void main(String[] args) {
+    LinkedList list = new LinkedList();
+    list.pushFront(20);
+    list.pushFront(10);
+    System.out.println(list.head.value + "->" + list.head.next.value);
+  }
+}
+`,
+      },
+    ];
+
+    const res = executeJavaProject(files, { mode: 'visual', entryFilePath: 'app/Main.java' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim()).toBe('10->20');
+    const last = res.steps[res.steps.length - 1];
+    expect(last.dataStructures.linkedLists.length).toBeGreaterThan(0);
+    expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['10', '20']);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { executeJavaProgram } from './javaInterpreter';
+import { executeJavaProgram, executeJavaProject } from './javaInterpreter';
 import { PROBLEMS_DATABASE, MODULE_LIST } from '../data/problemsDatabase';
 import { detectRecommendedVisualizerTab } from '../components/RightVisualizerPanel';
 import { generateChatbotReply } from './chatbotAdvisor';
@@ -578,5 +578,278 @@ public class Main {
     const cLast = cRes.steps[cRes.steps.length - 1];
     expect(cLast.dataStructures.linkedLists[0].isDoubly).toBe(true);
     expect(cLast.dataStructures.linkedLists[0].cycleToId).toBe(cLast.dataStructures.linkedLists[0].nodes[0].id);
+  });
+
+  it('extracts custom wrapper LinkedList nodes, handles null equality, and throws catchable NullPointerException', () => {
+    const code = `
+class Node {
+  int item;
+  Node next;
+  Node(int item) { this.item = item; }
+}
+class LinkedList {
+  Node head;
+  void add(int x) {
+    Node n = new Node(x);
+    if (head == null) {
+      head = n;
+      return;
+    }
+    Node cur = head;
+    while (cur.next != null) cur = cur.next;
+    cur.next = n;
+  }
+}
+public class Main {
+  static Node uninitialized;
+  public static void main(String[] args) {
+    LinkedList list = new LinkedList();
+    list.add(1);
+    list.add(2);
+    System.out.println(uninitialized == null);
+    Node empty = null;
+    try {
+      int x = empty.item;
+      System.out.println("NO_NPE:" + x);
+    } catch (NullPointerException e) {
+      System.out.println("CAUGHT_FIELD_NPE");
+    }
+    try {
+      int[] arr = null;
+      System.out.println(arr[0]);
+    } catch (NullPointerException e) {
+      System.out.println("CAUGHT_ARRAY_NPE");
+    }
+  }
+}
+`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim().split(/\r?\n/)).toEqual([
+      'true',
+      'CAUGHT_FIELD_NPE',
+      'CAUGHT_ARRAY_NPE',
+    ]);
+    const last = res.steps[res.steps.length - 1];
+    expect(last.dataStructures.linkedLists.length).toBeGreaterThan(0);
+    expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['1', '2']);
+  });
+
+  it('resolves interface default methods alongside abstract declarations and single-file package private members', () => {
+    const code = `
+package demo.pkg;
+
+interface IAbstract {
+  String greet();
+}
+
+interface IDefault {
+  default String greet() { return "hello-default"; }
+}
+
+class Impl implements IAbstract, IDefault {}
+
+public class Main {
+  private static class SecretBox {
+    private int secret = 42;
+    private int readSecret() { return secret; }
+  }
+
+  public static void main(String[] args) {
+    IAbstract obj = new Impl();
+    SecretBox box = new SecretBox();
+    System.out.println(obj.greet() + ":" + box.readSecret());
+  }
+}
+`;
+    const res = executeJavaProgram(code, { mode: 'fast' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim()).toBe('hello-default:42');
+  });
+
+  it('runs user LinkedList with Node(data, next), insertFirst, insertLast, display without false null values', () => {
+    const code = `
+class Node {
+    int data;
+    Node next;
+
+    public Node(int data) {
+        this.data = data;
+        this.next = null;
+    }
+}
+
+class LinkedList {
+    Node head;
+    int size;
+
+    public LinkedList() {
+        this.size = 0;
+    }
+
+    public void insertFirst(int data) {
+        Node curr = new Node(data);
+
+        curr.next = head;
+        head = curr;
+
+        size++;
+    }
+
+    public void insertLast(int data) {
+        Node curr = new Node(data);
+
+        if (head == null) {
+            head = curr;
+            size++;
+            return;
+        }
+
+        Node temp = head;
+
+        while (temp.next != null) {
+            temp = temp.next;
+        }
+
+        temp.next = curr;
+        size++;
+    }
+
+    public void display() {
+        if (size == 0) {
+            System.out.println("No elements in linked list");
+            return;
+        }
+
+        Node temp = head;
+
+        while (temp != null) {
+            System.out.print(temp.data + " -> ");
+            temp = temp.next;
+        }
+
+        System.out.println("END");
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+
+        LinkedList l = new LinkedList();
+
+        System.out.println("Initial Size: " + l.size);
+
+        l.insertFirst(9);
+        l.insertFirst(12);
+        l.insertFirst(8);
+        l.insertFirst(0);
+
+        l.insertLast(16);
+        l.insertLast(7);
+
+        System.out.println("Final Size: " + l.size);
+
+        System.out.println("Displaying Linked List:");
+
+        l.display();
+    }
+}
+`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim().split(/\r?\n/)).toEqual([
+      'Initial Size: 0',
+      'Final Size: 6',
+      'Displaying Linked List:',
+      '0 -> 8 -> 12 -> 9 -> 16 -> 7 -> END',
+    ]);
+    const last = res.steps[res.steps.length - 1];
+    expect(last.dataStructures.linkedLists.length).toBeGreaterThan(0);
+    expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['0', '8', '12', '9', '16', '7']);
+    for (const st of res.steps) {
+      expect(st.consoleOutput).not.toContain('null');
+      for (const ll of st.dataStructures.linkedLists) {
+        for (const n of ll.nodes) {
+          expect(n.val).not.toBe('null');
+          expect(n.val).not.toBe('void');
+        }
+      }
+    }
+    const projRes = executeJavaProject([{ path: 'Main.java', code }], { mode: 'visual' });
+    expect(projRes.errors).toEqual([]);
+    expect(projRes.success).toBe(true);
+    expect(projRes.consoleOutput).toBe(res.consoleOutput);
+  });
+
+  it('tracks LinkedList construction roles, nextId links, and non-duplicated node IDs across reverse()', () => {
+    const code = `
+class Node {
+  int data;
+  Node next;
+  Node(int data) {
+    this.data = data;
+    this.next = null;
+  }
+}
+class LL {
+  Node head;
+  public void insert(int data) {
+    Node curr = new Node(data);
+    if (head == null) {
+      head = curr;
+      return;
+    }
+    Node temp = head;
+    while (temp.next != null) {
+      temp = temp.next;
+    }
+    temp.next = curr;
+  }
+  public void reverse() {
+    Node temp = head;
+    Node prev = null;
+    while (temp != null) {
+      Node nxt = temp.next;
+      temp.next = prev;
+      prev = temp;
+      temp = nxt;
+    }
+    head = prev;
+  }
+}
+public class Main {
+  public static void main(String[] args) {
+    LL l = new LL();
+    l.insert(4);
+    l.insert(8);
+    l.insert(12);
+    l.reverse();
+    System.out.println(l.head.data + "->" + l.head.next.data + "->" + l.head.next.next.data);
+  }
+}
+`;
+    const res = executeJavaProgram(code, { mode: 'visual' });
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+    expect(res.consoleOutput.trim()).toBe('12->8->4');
+
+    // No step should label a constructing Node as plain "this" or duplicate a Node#id across multiple lists
+    for (const st of res.steps) {
+      const seenInStep = new Set<string>();
+      for (const ll of st.dataStructures.linkedLists) {
+        expect(ll.name).not.toBe('this');
+        for (const n of ll.nodes) {
+          expect(seenInStep.has(n.id)).toBe(false);
+          seenInStep.add(n.id);
+        }
+      }
+    }
+
+    const last = res.steps[res.steps.length - 1];
+    expect(last.dataStructures.linkedLists[0].role).toBe('primary');
+    expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['12', '8', '4']);
+    expect(last.dataStructures.linkedLists[0].nodes[2].nextId).toBeNull();
   });
 });

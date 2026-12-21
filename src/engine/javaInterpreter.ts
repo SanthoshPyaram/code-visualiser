@@ -508,14 +508,28 @@ function executeCompiledProgram(
     return out;
   }
 
+  const LL_VALUE_FIELDS = ['val', 'data', 'value', 'item', 'key', 'info', 'elem', 'element', 'name'] as const;
+
+  function readNodeDisplayVal(obj: JavaObject): JavaVal {
+    for (const k of LL_VALUE_FIELDS) {
+      if (k in obj.fields) return obj.fields[k];
+    }
+    return obj.id;
+  }
+
+  function isLinkedListNodeObj(obj: JavaObject): boolean {
+    if ('left' in obj.fields || 'right' in obj.fields) return false;
+    if ('next' in obj.fields) return true;
+    return 'val' in obj.fields || 'data' in obj.fields;
+  }
+
   function extractLinkedList(
     head: JavaObject,
     name: string,
     activeIds: Set<number>,
     nodePtrMap: Map<number, string[]>
   ): { snapshot: LinkedListSnapshot; visitedIds: number[] } | null {
-    if (!('next' in head.fields) && !('val' in head.fields) && !('data' in head.fields)) return null;
-    if ('left' in head.fields || 'right' in head.fields) return null;
+    if (!isLinkedListNodeObj(head)) return null;
     const nodes: LinkedListNodeSnapshot[] = [];
     const seen = new Set<number>();
     const visitedIds: number[] = [];
@@ -530,15 +544,17 @@ function executeCompiledProgram(
       seen.add(cur.id);
       visitedIds.push(cur.id);
       if ('prev' in cur.fields) isDoubly = true;
-      const v = 'val' in cur.fields ? cur.fields.val : 'data' in cur.fields ? cur.fields.data : cur.id;
+      const v = readNodeDisplayVal(cur);
+      const nextVal: JavaVal = cur.fields.next ?? null;
       const ptrs = nodePtrMap.get(cur.id);
       nodes.push({
         id: String(cur.id),
         val: formatDisplayVal(v, 14),
+        nextId: isJavaObjectKind<JavaObject>(nextVal, 'object') ? String(nextVal.id) : null,
         active: activeIds.has(cur.id),
         pointers: ptrs && ptrs.length > 0 ? ptrs : undefined,
       });
-      cur = cur.fields.next ?? null;
+      cur = nextVal;
     }
     return {
       snapshot: { name, nodes, isDoubly: isDoubly || undefined, cycleToId },
@@ -588,7 +604,7 @@ function executeCompiledProgram(
 
     const activeFrame = frames[frames.length - 1];
 
-    const DS_NODE_FIELDS = new Set(['val', 'data', 'next', 'prev', 'left', 'right']);
+    const DS_NODE_FIELDS = new Set(['val', 'data', 'value', 'item', 'key', 'info', 'elem', 'element', 'next', 'prev', 'left', 'right']);
     const isPureDsNodeClass = (c: ClassIR) =>
       !c.superClass &&
       c.interfaces.length === 0 &&
@@ -693,55 +709,154 @@ function executeCompiledProgram(
 
     const seenObjects = new Set<object>();
     const visualizedDsNodeIds = new Set<number>();
-    const llCandidates: Array<{ name: string; obj: JavaObject }> = [];
+    const llCandidates: Array<{ name: string; obj: JavaObject; role: 'primary' | 'detached' | 'constructing' }> = [];
     const llNodePointerMap = new Map<number, string[]>();
     const llNullPointers: string[] = [];
     const llClassNames = new Set<string>();
+    const emptyLlWrappers: string[] = [];
+    const isInNodeConstructor =
+      Boolean(activeFrame?.thisObj) &&
+      isLinkedListNodeObj(activeFrame!.thisObj!) &&
+      activeFrame!.methodName === `${activeFrame!.thisObj!.className}()`;
+
+    const addNodePointer = (nodeId: number, label: string) => {
+      const arr = llNodePointerMap.get(nodeId) ?? [];
+      if (!arr.includes(label)) arr.push(label);
+      llNodePointerMap.set(nodeId, arr);
+    };
+
+    const registerWrapperFields = (wrapperName: string, obj: JavaObject, role: 'primary' | 'detached') => {
+      const hasHeadField = 'head' in obj.fields || 'first' in obj.fields || 'front' in obj.fields;
+      const headCand = obj.fields.head ?? obj.fields.first ?? obj.fields.front;
+      const headLabel = wrapperName === 'this' ? 'this.head' : `${wrapperName}.head`;
+      if (isJavaObjectKind<JavaObject>(headCand, 'object') && isLinkedListNodeObj(headCand)) {
+        llClassNames.add(headCand.className);
+        llCandidates.push({ name: headLabel, obj: headCand, role });
+        addNodePointer(headCand.id, headLabel);
+      } else if (hasHeadField && (headCand === null || headCand === undefined)) {
+        emptyLlWrappers.push(headLabel);
+        if (!llNullPointers.includes(headLabel)) llNullPointers.push(headLabel);
+      }
+      const tailCand = obj.fields.tail ?? obj.fields.last;
+      if (isJavaObjectKind<JavaObject>(tailCand, 'object') && isLinkedListNodeObj(tailCand)) {
+        const tailLabel = wrapperName === 'this' ? 'this.tail' : `${wrapperName}.tail`;
+        addNodePointer(tailCand.id, tailLabel);
+      }
+    };
 
     for (const [name, entry] of seenVars.entries()) {
       const val = entry.val;
-      if (
-        isJavaObjectKind<JavaObject>(val, 'object') &&
-        ('next' in val.fields || 'val' in val.fields || 'data' in val.fields) &&
-        !('left' in val.fields || 'right' in val.fields)
-      ) {
-        llClassNames.add(val.className);
-        llCandidates.push({ name, obj: val });
-        const arr = llNodePointerMap.get(val.id) ?? [];
-        if (!arr.includes(name)) arr.push(name);
-        llNodePointerMap.set(val.id, arr);
+      if (isJavaObjectKind<JavaObject>(val, 'object')) {
+        if (isLinkedListNodeObj(val)) {
+          llClassNames.add(val.className);
+          if (name === 'this' && isInNodeConstructor) {
+            const ctorLabel = `new ${val.className}#${val.id}`;
+            llCandidates.push({ name: ctorLabel, obj: val, role: 'constructing' });
+            addNodePointer(val.id, 'new');
+          } else {
+            const low = name.toLowerCase();
+            const isPrimary =
+              low === 'head' || low === 'root' || low === 'list' || low === 'newhead' || low === 'rev' || low === 'merged';
+            llCandidates.push({ name, obj: val, role: isPrimary ? 'primary' : 'detached' });
+            addNodePointer(val.id, name);
+          }
+        } else {
+          registerWrapperFields(name, val, 'primary');
+        }
       }
     }
+
+    // While inside a helper/Node constructor, keep outer frame list heads visible so the list never vanishes mid-construction
+    if (frames.length > 1) {
+      for (let fi = frames.length - 2; fi >= 0; fi--) {
+        const outerFrame = frames[fi];
+        if (outerFrame.thisObj && !isLinkedListNodeObj(outerFrame.thisObj)) {
+          registerWrapperFields(`${outerFrame.methodName}.this`, outerFrame.thisObj, 'primary');
+        }
+        for (const sc of outerFrame.scopes) {
+          for (const [vn, ve] of Object.entries(sc.vars)) {
+            if (isJavaObjectKind<JavaObject>(ve.val, 'object') && !isLinkedListNodeObj(ve.val)) {
+              const hasHeadField = 'head' in ve.val.fields || 'first' in ve.val.fields || 'front' in ve.val.fields;
+              if (hasHeadField) {
+                registerWrapperFields(vn, ve.val, 'primary');
+              }
+            }
+          }
+        }
+      }
+    }
+
     for (const [name, entry] of seenVars.entries()) {
       if (entry.val === null && (llClassNames.has(entry.type) || /node/i.test(entry.type))) {
-        llNullPointers.push(name);
+        if (!llNullPointers.includes(name)) llNullPointers.push(name);
       }
     }
 
     // Prioritize primary list head variables (`head`, `list`, `a`, `b`, `rev`, `newHead`, etc.) before cursors (`curr`, `prev`, `temp`)
-    const llPriority = (n: string) => {
+    const llPriority = (n: string, role: 'primary' | 'detached' | 'constructing') => {
+      if (role === 'constructing') return 4;
       const low = n.toLowerCase();
-      if (low === 'head' || low === 'root' || low === 'list') return 0;
+      if (low === 'head' || low === 'root' || low === 'list' || low.endsWith('.head')) return 0;
       if (low === 'newhead' || low === 'rev' || low === 'merged' || low === 'a' || low === 'b' || low === 'l1' || low === 'l2') return 1;
-      if (low === 'curr' || low === 'cur' || low === 'prev' || low === 'next' || low === 'temp' || low === 'slow' || low === 'fast') return 3;
+      if (low === 'curr' || low === 'cur' || low === 'prev' || low === 'next' || low === 'nxt' || low === 'temp' || low === 'slow' || low === 'fast') return 3;
       return 2;
     };
-    llCandidates.sort((x, y) => llPriority(x.name) - llPriority(y.name));
+    llCandidates.sort((x, y) => llPriority(x.name, x.role) - llPriority(y.name, y.role));
+
+    // Pre-extract candidate chains so longer chains supersede strict subsets (e.g. during reverse() re-linking) without duplicating any Node#id
+    const preExtracted = llCandidates
+      .map((cand) => ({
+        cand,
+        ext: extractLinkedList(cand.obj, cand.name, activeObjIds, llNodePointerMap),
+      }))
+      .filter((x): x is { cand: typeof llCandidates[number]; ext: NonNullable<ReturnType<typeof extractLinkedList>> } =>
+        Boolean(x.ext && x.ext.snapshot.nodes.length > 0)
+      );
+
+    const isStrictSubsetChain = (
+      aIds: number[],
+      aRole: 'primary' | 'detached' | 'constructing',
+      idxA: number
+    ): boolean => {
+      return preExtracted.some((other, idxB) => {
+        if (idxA === idxB) return false;
+        const bIds = other.ext.visitedIds;
+        if (bIds.length < aIds.length) return false;
+        if (bIds.length === aIds.length) {
+          if (other.cand.role === 'primary' && aRole !== 'primary') return true;
+          return idxB < idxA && aIds.every((id) => bIds.includes(id));
+        }
+        return aIds.every((id) => bIds.includes(id));
+      });
+    };
 
     const coveredLlIds = new Set<number>();
-    for (const cand of llCandidates) {
-      if (coveredLlIds.has(cand.obj.id)) continue;
-      const extracted = extractLinkedList(cand.obj, cand.name, activeObjIds, llNodePointerMap);
-      if (extracted && extracted.snapshot.nodes.length > 0) {
-        if (linkedLists.length === 0 && llNullPointers.length > 0) {
-          extracted.snapshot.nullPointers = llNullPointers;
-        }
-        linkedLists.push(extracted.snapshot);
-        for (const id of extracted.visitedIds) {
-          coveredLlIds.add(id);
-          visualizedDsNodeIds.add(id);
-        }
+    for (let i = 0; i < preExtracted.length; i++) {
+      const { cand, ext } = preExtracted[i];
+      if (isStrictSubsetChain(ext.visitedIds, cand.role, i)) continue;
+      if (ext.visitedIds.some((id) => coveredLlIds.has(id))) {
+        // Skip only if head is already covered; non-overlapping tails keep disjoint visualization
+        if (coveredLlIds.has(cand.obj.id)) continue;
       }
+      ext.snapshot.role = cand.role;
+      if (linkedLists.length === 0 && llNullPointers.length > 0) {
+        ext.snapshot.nullPointers = llNullPointers;
+      }
+      linkedLists.push(ext.snapshot);
+      for (const id of ext.visitedIds) {
+        coveredLlIds.add(id);
+        visualizedDsNodeIds.add(id);
+      }
+    }
+
+    const hasPrimaryLl = linkedLists.some((l) => l.role === 'primary');
+    if (!hasPrimaryLl && emptyLlWrappers.length > 0) {
+      linkedLists.unshift({
+        name: emptyLlWrappers[0],
+        nodes: [],
+        nullPointers: llNullPointers.length > 0 ? llNullPointers : [emptyLlWrappers[0]],
+        role: 'primary',
+      });
     }
 
     for (const [name, entry] of seenVars.entries()) {
@@ -1447,72 +1562,81 @@ function executeCompiledProgram(
     outerObj?: JavaObject
   ): JavaVal {
     const cleanName = className.replace(/<.*>$/, '');
-    if (cleanName === 'ArrayList' || cleanName === 'List' || cleanName === 'LinkedList') {
-      const subtype = cleanName === 'LinkedList' ? 'LinkedList' : 'ArrayList';
-      if (argVals.length === 1 && isJavaObjectKind<JavaList>(argVals[0], 'list')) {
-        return { __kind: 'list', subtype, items: [...argVals[0].items] };
-      }
-      return { __kind: 'list', subtype, items: [] };
-    }
-    if (cleanName === 'ArrayDeque' || cleanName === 'Deque' || cleanName === 'Queue') {
-      return { __kind: 'queue', subtype: 'ArrayDeque', items: [] };
-    }
-    if (cleanName === 'PriorityQueue') {
-      const isRev = argVals.some((a) => a === '__REVERSE_ORDER__');
-      const cmp = argVals.find((a) => isJavaObjectKind<JavaLambda>(a, 'lambda')) as JavaLambda | undefined;
-      return { __kind: 'queue', subtype: 'PriorityQueue', reverseOrder: isRev, comparator: cmp, items: [] };
-    }
-    if (cleanName === 'StringBuilder') {
-      const initText = argVals[0] !== undefined && typeof argVals[0] !== 'number' ? toJavaString(argVals[0]) : '';
-      const initCap = typeof argVals[0] === 'number' ? Math.max(1, argVals[0]) : initText.length + 16;
-      return { __kind: 'sb', id: nextObjId++, text: initText, capacity: initCap, lastOp: 'new StringBuilder()' };
-    }
-    if (cleanName === 'HashMap' || cleanName === 'Map' || cleanName === 'LinkedHashMap' || cleanName === 'TreeMap') {
-      const subtype =
-        cleanName === 'TreeMap' ? 'TreeMap' : cleanName === 'LinkedHashMap' ? 'LinkedHashMap' : 'HashMap';
-      return { __kind: 'map', subtype, entries: new Map() };
-    }
-    if (cleanName === 'HashSet' || cleanName === 'Set' || cleanName === 'LinkedHashSet' || cleanName === 'TreeSet') {
-      const subtype =
-        cleanName === 'TreeSet' ? 'TreeSet' : cleanName === 'LinkedHashSet' ? 'LinkedHashSet' : 'HashSet';
-      return { __kind: 'set', subtype, items: new Map() };
-    }
-    if (cleanName === 'Stack') {
-      return { __kind: 'stack', items: [] };
-    }
-    if (cleanName === 'Scanner') {
-      const raw = typeof argVals[0] === 'string' && argVals[0] !== '__SYSTEM_IN__' ? argVals[0] : (options.stdinInput ?? '');
-      return { __kind: 'scanner', rawText: raw, pos: 0 } as JavaScanner;
-    }
-    if (cleanName === 'BufferedReader' || cleanName === 'InputStreamReader') {
-      const lines = (options.stdinInput ?? '').split(/\r?\n/);
-      return { __kind: 'reader', lines, lineIdx: 0 } as JavaBufferedReader;
-    }
-    if (cleanName === 'String') {
-      return {
-        __kind: 'heapString',
-        id: nextObjId++,
-        value: argVals[0] !== undefined ? toJavaString(argVals[0]) : '',
-      } as JavaHeapString;
-    }
-
-    if (
-      cleanName === 'Exception' ||
-      cleanName === 'RuntimeException' ||
-      cleanName === 'IllegalArgumentException' ||
-      cleanName === 'ArithmeticException' ||
-      cleanName === 'NullPointerException' ||
-      cleanName === 'IndexOutOfBoundsException'
-    ) {
-      return {
-        __kind: 'object',
-        className: cleanName,
-        id: nextObjId++,
-        fields: { message: argVals[0] !== undefined ? toJavaString(argVals[0]) : '' },
-      };
-    }
-
     const callerCls = program.classes[frame.className];
+    const hasExplicitJavaUtil = cleanName.startsWith('java.util.') || cleanName.startsWith('java.lang.') || cleanName.startsWith('java.io.');
+    const simpleClean = hasExplicitJavaUtil ? cleanName.split('.').pop()! : cleanName;
+    const userClsMatch =
+      !hasExplicitJavaUtil && !outerObj
+        ? resolveClassForClass(cleanName, callerCls, frame.currentLine, false)
+        : undefined;
+
+    if (!userClsMatch) {
+      if (simpleClean === 'ArrayList' || simpleClean === 'List' || simpleClean === 'LinkedList') {
+        const subtype = simpleClean === 'LinkedList' ? 'LinkedList' : 'ArrayList';
+        if (argVals.length === 1 && isJavaObjectKind<JavaList>(argVals[0], 'list')) {
+          return { __kind: 'list', subtype, items: [...argVals[0].items] };
+        }
+        return { __kind: 'list', subtype, items: [] };
+      }
+      if (simpleClean === 'ArrayDeque' || simpleClean === 'Deque' || simpleClean === 'Queue') {
+        return { __kind: 'queue', subtype: 'ArrayDeque', items: [] };
+      }
+      if (simpleClean === 'PriorityQueue') {
+        const isRev = argVals.some((a) => a === '__REVERSE_ORDER__');
+        const cmp = argVals.find((a) => isJavaObjectKind<JavaLambda>(a, 'lambda')) as JavaLambda | undefined;
+        return { __kind: 'queue', subtype: 'PriorityQueue', reverseOrder: isRev, comparator: cmp, items: [] };
+      }
+      if (simpleClean === 'StringBuilder') {
+        const initText = argVals[0] !== undefined && typeof argVals[0] !== 'number' ? toJavaString(argVals[0]) : '';
+        const initCap = typeof argVals[0] === 'number' ? Math.max(1, argVals[0]) : initText.length + 16;
+        return { __kind: 'sb', id: nextObjId++, text: initText, capacity: initCap, lastOp: 'new StringBuilder()' };
+      }
+      if (simpleClean === 'HashMap' || simpleClean === 'Map' || simpleClean === 'LinkedHashMap' || simpleClean === 'TreeMap') {
+        const subtype =
+          simpleClean === 'TreeMap' ? 'TreeMap' : simpleClean === 'LinkedHashMap' ? 'LinkedHashMap' : 'HashMap';
+        return { __kind: 'map', subtype, entries: new Map() };
+      }
+      if (simpleClean === 'HashSet' || simpleClean === 'Set' || simpleClean === 'LinkedHashSet' || simpleClean === 'TreeSet') {
+        const subtype =
+          simpleClean === 'TreeSet' ? 'TreeSet' : simpleClean === 'LinkedHashSet' ? 'LinkedHashSet' : 'HashSet';
+        return { __kind: 'set', subtype, items: new Map() };
+      }
+      if (simpleClean === 'Stack') {
+        return { __kind: 'stack', items: [] };
+      }
+      if (simpleClean === 'Scanner') {
+        const raw = typeof argVals[0] === 'string' && argVals[0] !== '__SYSTEM_IN__' ? argVals[0] : (options.stdinInput ?? '');
+        return { __kind: 'scanner', rawText: raw, pos: 0 } as JavaScanner;
+      }
+      if (simpleClean === 'BufferedReader' || simpleClean === 'InputStreamReader') {
+        const lines = (options.stdinInput ?? '').split(/\r?\n/);
+        return { __kind: 'reader', lines, lineIdx: 0 } as JavaBufferedReader;
+      }
+      if (simpleClean === 'String') {
+        return {
+          __kind: 'heapString',
+          id: nextObjId++,
+          value: argVals[0] !== undefined ? toJavaString(argVals[0]) : '',
+        } as JavaHeapString;
+      }
+
+      if (
+        simpleClean === 'Exception' ||
+        simpleClean === 'RuntimeException' ||
+        simpleClean === 'IllegalArgumentException' ||
+        simpleClean === 'ArithmeticException' ||
+        simpleClean === 'NullPointerException' ||
+        simpleClean === 'IndexOutOfBoundsException'
+      ) {
+        return {
+          __kind: 'object',
+          className: simpleClean,
+          id: nextObjId++,
+          fields: { message: argVals[0] !== undefined ? toJavaString(argVals[0]) : '' },
+        };
+      }
+    }
+
     let cls: ClassIR | undefined;
     if (outerObj) {
       const outerCls = program.classes[outerObj.className];
@@ -1565,21 +1689,38 @@ function executeCompiledProgram(
     for (const cName of chain) {
       const ancestor = program.classes[cName];
       if (!ancestor) continue;
-      for (const f of ancestor.fields) {
-        if (!f.isStatic) {
-          const fVal = f.initializer ? evalExpr(f.initializer, frame) : defaultValueForType(f.type);
-          if (f.name in obj.fields && cName !== canonicalName) {
-            superMap.set(`${cName}.${f.name}`, fVal);
-          } else if (f.name in obj.fields) {
-            for (const prevCls of chain) {
-              if (prevCls === cName) break;
-              if (program.classes[prevCls]?.fields.some((pf) => !pf.isStatic && pf.name === f.name) && !superMap.has(`${prevCls}.${f.name}`)) {
-                superMap.set(`${prevCls}.${f.name}`, obj.fields[f.name]);
+      const initFrame: RuntimeFrame = {
+        frameId: frame.frameId,
+        methodName: '<init>',
+        className: cName,
+        thisObj: obj,
+        args: {},
+        scopes: [{ vars: {} }],
+        currentLine: frame.currentLine,
+        status: 'ACTIVE',
+        depth: frame.depth,
+        hasCalledChildInBlock: false,
+      };
+      frames.push(initFrame);
+      try {
+        for (const f of ancestor.fields) {
+          if (!f.isStatic) {
+            const fVal = f.initializer ? evalExpr(f.initializer, initFrame) : defaultValueForType(f.type);
+            if (f.name in obj.fields && cName !== canonicalName) {
+              superMap.set(`${cName}.${f.name}`, fVal);
+            } else if (f.name in obj.fields) {
+              for (const prevCls of chain) {
+                if (prevCls === cName) break;
+                if (program.classes[prevCls]?.fields.some((pf) => !pf.isStatic && pf.name === f.name) && !superMap.has(`${prevCls}.${f.name}`)) {
+                  superMap.set(`${prevCls}.${f.name}`, obj.fields[f.name]);
+                }
               }
             }
+            obj.fields[f.name] = fVal;
           }
-          obj.fields[f.name] = fVal;
         }
+      } finally {
+        frames.pop();
       }
     }
     if (superMap.size > 0) shadowedSuperFields.set(obj, superMap);
@@ -1612,7 +1753,7 @@ function executeCompiledProgram(
         : undefined;
       if (candidates && candidates.length > 0) {
         const concrete = candidates.filter((m) => !m.isAbstract);
-        const pool = concrete.length > 0 ? concrete : candidates;
+        const pool = concrete.length > 0 ? concrete : (cls.isInterface ? candidates : []);
         const specificityBonus = (chain.length - depthIdx) * 5;
         for (const m of pool) {
           if (!firstAnyFallback) firstAnyFallback = { cls, method: m };
@@ -1638,29 +1779,32 @@ function executeCompiledProgram(
     }
     if (bestCandidate) return bestCandidate;
 
-    // Check implemented interfaces (for default methods)
+    // Check implemented interfaces (for default methods — ignore abstract/static declarations)
     for (const ifaceName of collectInterfaces(className)) {
       const iface = program.classes[ifaceName];
       const candidates = iface && Object.prototype.hasOwnProperty.call(iface.methods, methodName)
         ? iface.methods[methodName]
         : undefined;
       if (candidates && candidates.length > 0) {
-        for (const m of candidates) {
-          if (m.params.length === argVals.length) {
-            const sc = scoreOverload(m.params, argVals);
+        const concreteDefaults = candidates.filter((m) => !m.isAbstract && !m.isStatic);
+        for (const m of concreteDefaults) {
+          const hasVarargs = m.params.length > 0 && Boolean(m.params[m.params.length - 1].isVarargs);
+          const arityMatches = hasVarargs ? argVals.length >= m.params.length - 1 : m.params.length === argVals.length;
+          if (arityMatches) {
+            const sc = hasVarargs ? 10 : scoreOverload(m.params, argVals);
             if (sc !== -Infinity && sc > bestScore) {
               bestScore = sc;
               bestCandidate = { cls: iface, method: m };
             }
           }
         }
-        if (bestCandidate) return bestCandidate;
         if (!firstArityFallback) {
-          const exact = candidates.find((m) => m.params.length === argVals.length);
+          const exact = concreteDefaults.find((m) => m.params.length === argVals.length);
           if (exact) firstArityFallback = { cls: iface, method: exact };
         }
       }
     }
+    if (bestCandidate) return bestCandidate;
     if (firstArityFallback) return firstArityFallback;
 
     if (allowMainFallback) {
@@ -1850,7 +1994,21 @@ function executeCompiledProgram(
       }
     }
 
-    return returnVal;
+    return returnVal === undefined && method.returnType !== 'void'
+      ? defaultValueForType(method.returnType)
+      : returnVal;
+  }
+
+  function throwNpe(line: number, msg: string): never {
+    throw new ThrownExceptionSignal(
+      {
+        __kind: 'object',
+        className: 'NullPointerException',
+        id: nextObjId++,
+        fields: { message: msg },
+      },
+      line
+    );
   }
 
   function invokeMemberMethod(targetVal: JavaVal, name: string, argVals: JavaVal[], line: number): JavaVal {
@@ -2540,6 +2698,9 @@ function executeCompiledProgram(
           return next;
         }
       }
+      if (obj === null || obj === undefined) {
+        throwNpe(target.line, `Cannot assign field "${target.field}" because reference is null`);
+      }
     }
     if (target.kind === 'index') {
       // Detect 2D vs 1D array mutation for visual highlights
@@ -2726,7 +2887,8 @@ function executeCompiledProgram(
         return v;
       }
       case 'fieldAccess': {
-        const ns = getStaticNamespace(expr.target);
+        const rawNs = getStaticNamespace(expr.target);
+        const ns = rawNs ? rawNs.replace(/^java\.(lang|util)\./, '') : null;
         if (ns === 'System' && expr.field === 'in') return '__SYSTEM_IN__';
         if (ns === 'Integer' && expr.field === 'MAX_VALUE') return 2147483647;
         if (ns === 'Integer' && expr.field === 'MIN_VALUE') return -2147483648;
@@ -2763,6 +2925,15 @@ function executeCompiledProgram(
           if (staticInHier) return staticInHier.val;
           return null;
         }
+        if (tVal === null || tVal === undefined) {
+          const isStaticNamespace =
+            rawNs &&
+            !findVarCell(frame, rawNs.split('.')[0]) &&
+            Boolean(resolveClassForClass(rawNs, getActiveCallerClass(), expr.line, false));
+          if (!isStaticNamespace) {
+            throwNpe(expr.line, `Cannot read field "${expr.field}" because reference is null`);
+          }
+        }
         return null;
       }
       case 'index': {
@@ -2770,6 +2941,9 @@ function executeCompiledProgram(
         const idx = toNumber(evalExpr(expr.index, frame));
         if (isJavaObjectKind<JavaArray>(tVal, 'array')) {
           return tVal.items[idx] ?? null;
+        }
+        if (tVal === null || tVal === undefined) {
+          throwNpe(expr.line, 'Cannot access array element because array is null');
         }
         return null;
       }
@@ -2845,8 +3019,9 @@ function executeCompiledProgram(
           }
           return undefined;
         }
-        const ns = getStaticNamespace(expr.target);
-        const rootVarExists = ns ? Boolean(findVarCell(frame, ns.split('.')[0])) : false;
+        const rawNs = getStaticNamespace(expr.target);
+        const ns = rawNs ? rawNs.replace(/^java\.(lang|util)\./, '') : null;
+        const rootVarExists = rawNs ? Boolean(findVarCell(frame, rawNs.split('.')[0])) : false;
         if (
           ns &&
           (ns === 'System.out' ||
@@ -2861,11 +3036,14 @@ function executeCompiledProgram(
             ns === 'Collections' ||
             ns === 'List' ||
             ns === 'Comparator' ||
-            (!rootVarExists && Boolean(resolveClassForClass(ns, getActiveCallerClass(), expr.line, true))))
+            (!rootVarExists && Boolean(resolveClassForClass(rawNs!, getActiveCallerClass(), expr.line, true))))
         ) {
-          return evalStaticCall(ns, expr.name, argVals, expr.line);
+          return evalStaticCall(ns === rawNs ? ns : (rawNs!.startsWith('java.') ? ns : rawNs!), expr.name, argVals, expr.line);
         }
         const targetVal = evalExpr(expr.target, frame);
+        if (targetVal === null || targetVal === undefined) {
+          throwNpe(expr.line, `Cannot invoke "${expr.name}()" because reference is null`);
+        }
         return invokeMemberMethod(targetVal, expr.name, argVals, expr.line);
       }
     }
@@ -3241,18 +3419,27 @@ function executeCompiledProgram(
         };
       });
     }
-    for (const f of cls.fields) {
-      if (f.isStatic) {
-        let val = defaultValueForType(f.type);
-        if (f.initializer) {
-          if (f.initializer.kind === 'arrayInit') {
-            val = instantiateArrayFromInit(f.initializer, f.type.replace(/\[\]$/, ''), bootstrapFrame);
-          } else {
-            val = coerceByType(f.type, evalExpr(f.initializer, bootstrapFrame));
+    const clinitFrame: RuntimeFrame = {
+      ...bootstrapFrame,
+      className: canonicalName,
+    };
+    frames.push(clinitFrame);
+    try {
+      for (const f of cls.fields) {
+        if (f.isStatic) {
+          let val = defaultValueForType(f.type);
+          if (f.initializer) {
+            if (f.initializer.kind === 'arrayInit') {
+              val = instantiateArrayFromInit(f.initializer, f.type.replace(/\[\]$/, ''), clinitFrame);
+            } else {
+              val = coerceByType(f.type, evalExpr(f.initializer, clinitFrame));
+            }
           }
+          bucket[f.name] = { val, type: f.type };
         }
-        bucket[f.name] = { val, type: f.type };
       }
+    } finally {
+      frames.pop();
     }
   }
 

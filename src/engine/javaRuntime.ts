@@ -245,6 +245,7 @@ export function createMultiDimArray(dims: number[], elementType: string): JavaAr
 
 export function deepEquals(a: JavaVal, b: JavaVal): boolean {
   if (a === b) return true;
+  if ((a === null || a === undefined) && (b === null || b === undefined)) return true;
   if (isJavaChar(a) && isJavaChar(b)) return a.code === b.code;
   if (isJavaChar(a) && typeof b === 'number') return a.code === b;
   if (typeof a === 'number' && isJavaChar(b)) return a === b.code;

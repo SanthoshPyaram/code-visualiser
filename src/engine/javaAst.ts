@@ -459,8 +459,8 @@ function lowerUnqualifiedClassInstance(u: CstNode, line: number, outerTarget?: E
     const anonIR: ClassIR = {
       name: anonName,
       access: 'default',
-      superClass: simpleBase,
-      interfaces: [simpleBase],
+      superClass: baseName,
+      interfaces: [baseName],
       isAbstract: false,
       isInterface: false,
       fields: [],
@@ -470,7 +470,7 @@ function lowerUnqualifiedClassInstance(u: CstNode, line: number, outerTarget?: E
     };
     lowerClassBodyInto(uch.classBody[0], anonIR);
     currentAnonRegistry.push(anonIR);
-    return { kind: 'newObject', className: anonName, anonBase: simpleBase, outerTarget, args, line };
+    return { kind: 'newObject', className: anonName, anonBase: baseName, outerTarget, args, line };
   }
   return { kind: 'newObject', className: baseName, outerTarget, args, line };
 }
@@ -1172,24 +1172,33 @@ function lowerClassBodyInto(classBody: CstNode, classIR: ClassIR): void {
         body,
         line: getLine(md),
       });
-    } else if (mch.classDeclaration?.[0]) {
-      const cdInner = mch.classDeclaration[0].children as Record<string, CstNode[]>;
-      const innerNormal = cdInner.normalClassDeclaration?.[0];
-      if (innerNormal) {
-        const innerIR = lowerClassDeclaration(innerNormal, cdInner.classModifier ?? []);
-        classIR.innerClasses[innerIR.name] = innerIR;
-      } else if (cdInner.enumDeclaration?.[0]) {
-        const innerEnum = lowerEnumDeclaration(cdInner.enumDeclaration[0], cdInner.classModifier ?? []);
-        classIR.innerClasses[innerEnum.name] = innerEnum;
-      }
-    } else if (mch.interfaceDeclaration?.[0]) {
-      const idInner = mch.interfaceDeclaration[0].children as Record<string, CstNode[]>;
-      const innerIface = idInner.normalInterfaceDeclaration?.[0];
-      if (innerIface) {
-        const innerIR = lowerInterfaceDeclaration(innerIface, idInner.interfaceModifier ?? []);
-        classIR.innerClasses[innerIR.name] = innerIR;
-      }
+    } else {
+      lowerNestedTypeMember(classIR, mch, false);
     }
+  }
+}
+
+/** Lowers nested class, enum, or interface members into container.innerClasses (JLS §9.5: interface member types default to public). */
+function lowerNestedTypeMember(container: ClassIR, mch: Record<string, CstNode[]>, defaultPublic: boolean): void {
+  let innerIR: ClassIR | undefined;
+  if (mch.classDeclaration?.[0]) {
+    const cdInner = mch.classDeclaration[0].children as Record<string, CstNode[]>;
+    const innerNormal = cdInner.normalClassDeclaration?.[0];
+    if (innerNormal) {
+      innerIR = lowerClassDeclaration(innerNormal, cdInner.classModifier ?? []);
+    } else if (cdInner.enumDeclaration?.[0]) {
+      innerIR = lowerEnumDeclaration(cdInner.enumDeclaration[0], cdInner.classModifier ?? []);
+    }
+  } else if (mch.interfaceDeclaration?.[0]) {
+    const idInner = mch.interfaceDeclaration[0].children as Record<string, CstNode[]>;
+    const innerIface = idInner.normalInterfaceDeclaration?.[0];
+    if (innerIface) {
+      innerIR = lowerInterfaceDeclaration(innerIface, idInner.interfaceModifier ?? []);
+    }
+  }
+  if (innerIR) {
+    if (defaultPublic && innerIR.access === 'default') innerIR.access = 'public';
+    container.innerClasses[innerIR.name] = innerIR;
   }
 }
 
@@ -1300,6 +1309,8 @@ function lowerInterfaceDeclaration(normalIface: CstNode, outerIfaceMods: CstNode
         body,
         line: getLine(imd),
       });
+    } else {
+      lowerNestedTypeMember(classIR, mch, true);
     }
   }
 
@@ -1346,9 +1357,22 @@ function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileE
     if (pkg && Object.prototype.hasOwnProperty.call(classes, `${pkg}.${typeName}`)) {
       return classes[`${pkg}.${typeName}`];
     }
+    if (Object.prototype.hasOwnProperty.call(caller.innerClasses, typeName)) {
+      return caller.innerClasses[typeName];
+    }
     for (const imp of caller.imports ?? []) {
       if (!imp.wildcard && imp.path.endsWith(`.${typeName}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
         return classes[imp.path];
+      }
+      if (!imp.wildcard && typeName.includes('.')) {
+        const firstPart = typeName.split('.')[0];
+        if (imp.path.endsWith(`.${firstPart}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
+          const outer = classes[imp.path];
+          const innerName = typeName.slice(firstPart.length + 1);
+          if (outer && Object.prototype.hasOwnProperty.call(outer.innerClasses, innerName)) {
+            return outer.innerClasses[innerName];
+          }
+        }
       }
       if (imp.wildcard && Object.prototype.hasOwnProperty.call(classes, `${imp.path}.${typeName}`)) {
         return classes[`${imp.path}.${typeName}`];
@@ -1485,8 +1509,10 @@ export function compileJavaSource(source: string): ProgramIR {
       for (const [innerName, innerCls] of Object.entries(cls.innerClasses)) {
         innerCls.packageName = packageName;
         innerCls.imports = imports;
+        innerCls.fqn = packageName ? `${packageName}.${cls.name}.${innerName}` : `${cls.name}.${innerName}`;
         classes[innerName] = innerCls;
         classes[`${cls.name}.${innerName}`] = innerCls;
+        if (packageName) classes[innerCls.fqn] = innerCls;
       }
     }
     const enumNode = (cd?.children as Record<string, CstNode[]>)?.enumDeclaration?.[0];
@@ -1507,6 +1533,14 @@ export function compileJavaSource(source: string): ProgramIR {
       iface.fqn = packageName ? `${packageName}.${iface.name}` : iface.name;
       classes[iface.name] = iface;
       if (packageName) classes[iface.fqn] = iface;
+      for (const [innerName, innerCls] of Object.entries(iface.innerClasses)) {
+        innerCls.packageName = packageName;
+        innerCls.imports = imports;
+        innerCls.fqn = packageName ? `${packageName}.${iface.name}.${innerName}` : `${iface.name}.${innerName}`;
+        classes[innerName] = innerCls;
+        classes[`${iface.name}.${innerName}`] = innerCls;
+        if (packageName) classes[innerCls.fqn] = innerCls;
+      }
     }
   }
 
@@ -1579,7 +1613,7 @@ export function compileJavaSource(source: string): ProgramIR {
     mainClassName,
     detectedEntryMode,
     standaloneSignature,
-    isProjectMode: Boolean(packageName),
+    isProjectMode: false,
     errors: overrideErrors,
   };
 }
@@ -1648,7 +1682,6 @@ export function compileJavaProject(
         innerCls.sourceFile = normPath;
         innerCls.fqn = `${cls.fqn}.${innerName}`;
         classes[innerCls.fqn] = innerCls;
-        classes[`${cls.name}.${innerName}`] = innerCls;
         simpleNameCounts.set(innerName, (simpleNameCounts.get(innerName) ?? 0) + 1);
       }
     };

@@ -186,20 +186,21 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
   const [activeFilePath, setActiveFilePath] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
-      if (saved) return saved;
+      if (saved && files.some((f) => f.path === saved)) return saved;
     } catch {
       // ignore
     }
-    return defaultPreset.entryFilePath;
+    return files[0]?.path ?? defaultPreset.entryFilePath;
   });
   const [entryFilePath, setEntryFilePath] = useState<string>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ENTRY);
-      if (saved) return saved;
+      if (saved && files.some((f) => f.path === saved)) return saved;
     } catch {
       // ignore
     }
-    return defaultPreset.entryFilePath;
+    const withMain = files.find((f) => /\bvoid\s+main\s*\(/.test(f.code));
+    return withMain?.path ?? files[0]?.path ?? defaultPreset.entryFilePath;
   });
 
   const [openTabs, setOpenTabs] = useState<string[]>(() => files.map((f) => f.path));
@@ -867,6 +868,7 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
               <CodeMirror
                 value={activeFile.code}
                 height="100%"
+                theme="none"
                 className="h-full"
                 extensions={extensions}
                 onChange={handleUpdateActiveCode}

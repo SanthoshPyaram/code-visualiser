@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -14,6 +14,7 @@ import {
   List,
   Network,
   RefreshCw,
+  Sparkles,
   Table,
   Type,
   Variable,
@@ -25,6 +26,7 @@ import type {
   DataStructureSnapshot,
   GraphSnapshot,
   GridSnapshot,
+  LineHighlightType,
   LinkedListSnapshot,
   StackFrameState,
   StringVarSnapshot,
@@ -36,6 +38,10 @@ interface DataStructureViewProps {
   inlineVars: Record<string, string>;
   consoleOutput?: string;
   callStack?: StackFrameState[];
+  stepExplanation?: string;
+  currentLine?: number;
+  highlightType?: LineHighlightType;
+  stepIndex?: number;
   theme: ThemeMode;
 }
 
@@ -71,59 +77,108 @@ function cardSurface(isLight: boolean): string {
 
 function pointerPillStyle(name: string, isLight: boolean): string {
   const low = name.toLowerCase();
-  if (low === 'head' || low === 'root' || low === 'low' || low === 'lo' || low === 'left' || low === 'l' || low === 'start') {
+  if (
+    low === 'head' ||
+    low.endsWith('.head') ||
+    low === 'root' ||
+    low === 'low' ||
+    low === 'lo' ||
+    low === 'left' ||
+    low === 'l' ||
+    low === 'start'
+  ) {
     return isLight
-      ? 'bg-emerald-600 text-white shadow-xs'
-      : 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/70 shadow-[0_0_10px_rgba(16,185,129,0.28)]';
+      ? 'bg-emerald-600 text-white border border-emerald-700 shadow-sm'
+      : 'bg-emerald-500/30 text-emerald-100 border border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.35)]';
   }
-  if (low === 'prev' || low === 'high' || low === 'hi' || low === 'right' || low === 'r' || low === 'end' || low === 'fast') {
+  if (
+    low === 'prev' ||
+    low === 'high' ||
+    low === 'hi' ||
+    low === 'right' ||
+    low === 'r' ||
+    low === 'end' ||
+    low === 'fast' ||
+    low.endsWith('.tail')
+  ) {
     return isLight
-      ? 'bg-rose-600 text-white shadow-xs'
-      : 'bg-rose-500/25 text-rose-200 border border-rose-400/70 shadow-[0_0_10px_rgba(244,63,94,0.28)]';
+      ? 'bg-rose-600 text-white border border-rose-700 shadow-sm'
+      : 'bg-rose-500/30 text-rose-100 border border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.35)]';
   }
-  if (low === 'mid' || low === 'pivot' || low === 'curr' || low === 'cur' || low === 'slow') {
+  if (low === 'mid' || low === 'pivot' || low === 'curr' || low === 'cur' || low === 'temp' || low === 'slow' || low === 'new') {
     return isLight
-      ? 'bg-amber-500 text-slate-950 shadow-xs'
-      : 'bg-amber-400/25 text-amber-200 border border-amber-400/80 shadow-[0_0_10px_rgba(251,191,36,0.3)]';
+      ? 'bg-amber-500 text-slate-950 border border-amber-600 shadow-sm'
+      : 'bg-amber-400/30 text-amber-100 border border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]';
   }
-  if (low === 'newhead' || low === 'rev' || low === 'merged') {
+  if (low === 'nxt' || low === 'next' || low === 'newhead' || low === 'rev' || low === 'merged') {
     return isLight
-      ? 'bg-violet-600 text-white shadow-xs'
-      : 'bg-violet-500/25 text-violet-200 border border-violet-400/70 shadow-[0_0_10px_rgba(167,139,250,0.3)]';
+      ? 'bg-indigo-600 text-white border border-indigo-700 shadow-sm'
+      : 'bg-indigo-500/35 text-indigo-100 border border-indigo-400 shadow-[0_0_12px_rgba(129,140,248,0.35)]';
   }
   return isLight
-    ? 'bg-blue-600 text-white shadow-xs'
-    : 'bg-sky-500/25 text-sky-200 border border-sky-400/70 shadow-[0_0_10px_rgba(56,189,248,0.28)]';
+    ? 'bg-blue-600 text-white border border-blue-700 shadow-sm'
+    : 'bg-sky-500/30 text-sky-100 border border-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.35)]';
 }
 
-/* ==================== LINKED LIST VISUALIZER ==================== */
-const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }> = ({
-  ll,
-  isLight,
-}) => {
+interface NodePrevMeta {
+  chainName: string;
+  index: number;
+  nextId: string | null | undefined;
+}
+
+/* ==================== LINKED LIST VISUALIZER (ANIMATED) ==================== */
+const LinkedListRenderer: React.FC<{
+  ll: LinkedListSnapshot;
+  isLight: boolean;
+  prevNodesMap: Map<string, NodePrevMeta>;
+  usedLayoutIds: Set<string>;
+}> = ({ ll, isLight, prevNodesMap, usedLayoutIds }) => {
+  const roleBadge =
+    ll.role === 'constructing'
+      ? {
+          label: 'CREATING NODE',
+          cls: isLight
+            ? 'bg-amber-500 text-slate-950 border-amber-600'
+            : 'bg-amber-400/25 text-amber-200 border-amber-400/70',
+        }
+      : ll.role === 'detached'
+      ? {
+          label: 'POINTER SUB-CHAIN',
+          cls: isLight
+            ? 'bg-indigo-600 text-white border-indigo-700'
+            : 'bg-indigo-500/30 text-indigo-200 border-indigo-400/70',
+        }
+      : {
+          label: ll.isDoubly ? 'DOUBLY LINKED' : 'SINGLY LINKED',
+          cls: isLight
+            ? 'bg-blue-600 text-white border-blue-700'
+            : 'bg-sky-500/25 text-sky-200 border-sky-400/70',
+        };
+
   return (
     <div className={`rounded-2xl p-4 ${cardSurface(isLight)}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div
-            className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-              isLight ? 'bg-blue-100 text-blue-700' : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
+            className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
+              ll.role === 'constructing'
+                ? isLight
+                  ? 'bg-amber-100 border-amber-400 text-amber-800'
+                  : 'bg-amber-500/25 text-amber-200 border-amber-400/60'
+                : isLight
+                ? 'bg-blue-100 border-blue-300 text-blue-800'
+                : 'bg-sky-500/25 text-sky-200 border-sky-400/50'
             }`}
           >
             <Link2 className="w-4 h-4" />
           </div>
-          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+          <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-950' : 'text-white'}`}>
             {ll.name}
           </span>
           <span
-            className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
-              isLight
-                ? 'bg-blue-50 border-blue-200 text-blue-700'
-                : 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-            }`}
+            className={`text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-full border ${roleBadge.cls}`}
           >
-            {ll.isDoubly ? 'Doubly Linked' : 'Singly Linked'} • {ll.nodes.length} node
-            {ll.nodes.length === 1 ? '' : 's'}
+            {roleBadge.label} • {ll.nodes.length} node{ll.nodes.length === 1 ? '' : 's'}
           </span>
         </div>
 
@@ -132,8 +187,8 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
             <span
               className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                 isLight
-                  ? 'bg-rose-100 border-rose-300 text-rose-800'
-                  : 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                  ? 'bg-rose-100 border-rose-400 text-rose-900'
+                  : 'bg-rose-500/25 border-rose-400/70 text-rose-200'
               }`}
             >
               <RefreshCw className="w-3 h-3" />
@@ -142,207 +197,319 @@ const LinkedListRenderer: React.FC<{ ll: LinkedListSnapshot; isLight: boolean }>
           )}
           {ll.nullPointers && ll.nullPointers.length > 0 && (
             <span
-              className={`text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full border ${
+              className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                 isLight
-                  ? 'bg-slate-100 border-slate-300 text-slate-700'
-                  : 'bg-[#162038] border-[#293A5C] text-slate-300'
+                  ? 'bg-rose-50 border-rose-300 text-rose-800'
+                  : 'bg-rose-950/60 border-rose-500/60 text-rose-200'
               }`}
             >
-              null: {ll.nullPointers.join(', ')}
+              null ptrs: {ll.nullPointers.join(', ')}
             </span>
           )}
         </div>
       </div>
 
-      {/* Node Chain with Pointer Labels & Memory Cells [ val | next ] */}
-      <div className="overflow-x-auto pb-2 pt-1">
-        <div className="inline-flex items-end gap-2 min-w-max">
-          {ll.nodes.map((node, i) => {
-            const isLast = i === ll.nodes.length - 1;
-            const ptrs = node.pointers ?? [];
-            const isActive = Boolean(node.active);
+      {/* Animated Node Chain */}
+      <div className="overflow-x-auto pb-2 pt-2">
+        {ll.nodes.length === 0 ? (
+          <div className="flex items-center gap-2.5 py-2">
+            <span
+              className={`text-xs font-mono font-extrabold px-2.5 py-1 rounded-lg border ${
+                isLight
+                  ? 'bg-emerald-600 border-emerald-700 text-white'
+                  : 'bg-emerald-500/30 border-emerald-400 text-emerald-100'
+              }`}
+            >
+              {ll.name}
+            </span>
+            <ArrowRight className={`w-4 h-4 ${isLight ? 'text-slate-600' : 'text-slate-300'}`} />
+            <span
+              className={`px-3 py-1.5 rounded-xl border-2 border-dashed font-mono text-xs font-extrabold ${
+                isLight
+                  ? 'bg-rose-50 border-rose-400 text-rose-900'
+                  : 'bg-rose-950/60 border-rose-500/70 text-rose-200'
+              }`}
+            >
+              ∅ null (Empty List)
+            </span>
+          </div>
+        ) : (
+          <div className="inline-flex items-end gap-1.5 min-w-max">
+            {ll.nodes.map((node, i) => {
+              const isLast = i === ll.nodes.length - 1;
+              const ptrs = node.pointers ?? [];
+              const isActive = Boolean(node.active);
+              const prevMeta = prevNodesMap.get(node.id);
+              const isNew = prevNodesMap.size > 0 && !prevMeta;
+              const isMoved = Boolean(
+                prevMeta && (prevMeta.chainName !== ll.name || prevMeta.index !== i)
+              );
+              const nextRelinked = Boolean(prevMeta && prevMeta.nextId !== node.nextId);
+              const canClaimLayoutId = !usedLayoutIds.has(node.id);
+              if (canClaimLayoutId) usedLayoutIds.add(node.id);
 
-            return (
-              <React.Fragment key={node.id}>
-                <motion.div
-                  layout
-                  animate={isActive ? { y: -3 } : { y: 0 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                  className="flex flex-col items-center"
-                >
-                  {/* Pointer Badges Row above node */}
-                  <div className="min-h-[28px] flex flex-col items-center justify-end mb-1">
-                    {ptrs.length > 0 && (
-                      <>
-                        <div className="flex flex-wrap justify-center gap-1">
-                          {ptrs.map((p) => (
-                            <span
-                              key={p}
-                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${pointerPillStyle(
-                                p,
-                                isLight
-                              )}`}
-                            >
-                              {p}
-                            </span>
-                          ))}
-                        </div>
+              return (
+                <React.Fragment key={`${ll.name}-${node.id}`}>
+                  <motion.div
+                    layout
+                    layoutId={canClaimLayoutId ? `ll-node-${node.id}` : undefined}
+                    initial={isNew ? { scale: 0.72, opacity: 0, y: -14 } : false}
+                    animate={{
+                      scale: isActive ? 1.03 : 1,
+                      opacity: 1,
+                      y: isActive ? -4 : 0,
+                    }}
+                    transition={{
+                      layout: { type: 'spring', stiffness: 250, damping: 24 },
+                      scale: { type: 'spring', stiffness: 320, damping: 22 },
+                      opacity: { duration: 0.2 },
+                    }}
+                    className="flex flex-col items-center"
+                  >
+                    {/* Pointer Badges + Movement Tag */}
+                    <div className="min-h-[34px] flex flex-col items-center justify-end mb-1.5 gap-0.5">
+                      {(isNew || isMoved) && (
                         <span
-                          className={`text-[11px] font-bold leading-none mt-0.5 ${
-                            isActive
-                              ? isLight
-                                ? 'text-amber-600'
-                                : 'text-amber-300'
-                              : isLight
-                              ? 'text-blue-600'
-                              : 'text-sky-300'
+                          className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded uppercase tracking-wider shadow-xs ${
+                            isNew
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-500 text-slate-950'
                           }`}
                         >
-                          ↓
+                          {isNew ? '★ NEW NODE' : '⇄ MOVED'}
                         </span>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Two-Compartment Node Box: [ data | next ] */}
-                  <div
-                    className={`flex items-stretch rounded-xl border-2 overflow-hidden transition-all ${
-                      isActive
-                        ? isLight
-                          ? 'border-amber-500 bg-gradient-to-br from-amber-50 to-orange-50 viz-active-amber'
-                          : 'border-amber-400 bg-gradient-to-br from-amber-500/25 to-orange-500/15 viz-active-amber'
-                        : ptrs.length > 0
-                        ? isLight
-                          ? 'border-blue-500 bg-gradient-to-br from-blue-50 to-sky-50 viz-active-cyan'
-                          : 'border-sky-400 bg-gradient-to-br from-sky-500/20 to-blue-600/15 viz-active-cyan'
-                        : isLight
-                        ? 'border-slate-300 bg-white shadow-xs'
-                        : 'border-[#2B3D63] bg-[#131D33]'
-                    }`}
-                  >
-                    {/* Value Compartment */}
-                    <div className="px-4 py-2.5 flex flex-col items-center justify-center min-w-[52px]">
-                      <span
-                        className={`font-mono text-sm font-extrabold ${
-                          isActive
-                            ? isLight
-                              ? 'text-amber-950'
-                              : 'text-amber-200'
-                            : ptrs.length > 0
-                            ? isLight
-                              ? 'text-blue-950'
-                              : 'text-sky-100'
-                            : isLight
-                            ? 'text-slate-900'
-                            : 'text-white'
-                        }`}
-                      >
-                        {node.val}
-                      </span>
-                      <span
-                        className={`text-[9px] font-mono ${
-                          isLight ? 'text-slate-400' : 'text-slate-400'
-                        }`}
-                      >
-                        #{node.id}
-                      </span>
+                      )}
+                      {ptrs.length > 0 && (
+                        <>
+                          <div className="flex flex-wrap justify-center gap-1 max-w-[145px]">
+                            {ptrs.map((p) => (
+                              <span
+                                key={p}
+                                className={`text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-md ${pointerPillStyle(
+                                  p,
+                                  isLight
+                                )}`}
+                              >
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                          <span
+                            className={`text-xs font-black leading-none ${
+                              isActive
+                                ? isLight
+                                  ? 'text-amber-700'
+                                  : 'text-amber-300'
+                                : isLight
+                                ? 'text-blue-700'
+                                : 'text-sky-300'
+                            }`}
+                          >
+                            ↓
+                          </span>
+                        </>
+                      )}
                     </div>
 
-                    {/* Pointer Compartment */}
+                    {/* Two-Compartment Node Box: [ data | next ] */}
                     <div
-                      className={`px-2.5 py-2 border-l flex flex-col items-center justify-center ${
-                        isActive
+                      className={`flex items-stretch rounded-xl border-2 overflow-hidden transition-colors ${
+                        isActive || isNew || isMoved
                           ? isLight
-                            ? 'border-amber-300 bg-amber-100/80'
-                            : 'border-amber-400/50 bg-amber-500/20'
+                            ? 'border-amber-600 bg-amber-50 shadow-md viz-active-amber'
+                            : 'border-amber-400 bg-amber-950/50 shadow-md viz-active-amber'
                           : ptrs.length > 0
                           ? isLight
-                            ? 'border-blue-200 bg-blue-100/60'
-                            : 'border-sky-400/40 bg-sky-500/15'
+                            ? 'border-blue-600 bg-white shadow-sm'
+                            : 'border-sky-400 bg-[#132240] viz-active-cyan'
                           : isLight
-                          ? 'border-slate-200 bg-slate-50'
-                          : 'border-[#2B3D63] bg-[#0D1526]'
+                          ? 'border-slate-500 bg-white shadow-sm'
+                          : 'border-[#46629B] bg-[#131F3A]'
                       }`}
                     >
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${
-                          isLast && !ll.cycleToId
+                      {/* Value Compartment */}
+                      <div
+                        className={`px-3.5 py-2 flex flex-col items-center justify-center min-w-[54px] ${
+                          isActive || isNew || isMoved
                             ? isLight
-                              ? 'border-2 border-slate-400 bg-transparent'
-                              : 'border-2 border-slate-500 bg-transparent'
-                            : isActive
-                            ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]'
+                              ? 'bg-amber-100/70'
+                              : 'bg-amber-500/15'
                             : isLight
-                            ? 'bg-blue-600'
-                            : 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
-                        }`}
-                        title={isLast && !ll.cycleToId ? 'next = null' : 'next pointer'}
-                      />
-                      <span
-                        className={`text-[8px] font-mono font-semibold mt-1 ${
-                          isLight ? 'text-slate-500' : 'text-slate-400'
+                            ? 'bg-blue-50/70'
+                            : 'bg-[#17284B]'
                         }`}
                       >
-                        next
-                      </span>
+                        <span
+                          className={`font-mono text-base font-black leading-tight ${
+                            isActive || isNew || isMoved
+                              ? isLight
+                                ? 'text-amber-950'
+                                : 'text-amber-100'
+                              : isLight
+                              ? 'text-slate-950'
+                              : 'text-white'
+                          }`}
+                        >
+                          {node.val}
+                        </span>
+                        <span
+                          className={`mt-0.5 text-[9px] font-mono font-bold px-1.5 py-0.2 rounded ${
+                            isLight
+                              ? 'bg-slate-200 text-slate-800'
+                              : 'bg-[#0B1428] text-sky-300 border border-[#2C426D]'
+                          }`}
+                        >
+                          #{node.id}
+                        </span>
+                      </div>
+
+                      {/* Next Pointer Compartment */}
+                      <div
+                        className={`px-2.5 py-2 border-l-2 flex flex-col items-center justify-center min-w-[48px] ${
+                          nextRelinked
+                            ? isLight
+                              ? 'border-violet-500 bg-violet-100'
+                              : 'border-violet-400 bg-violet-500/25'
+                            : isActive || isNew || isMoved
+                            ? isLight
+                              ? 'border-amber-400 bg-amber-200/60'
+                              : 'border-amber-400/60 bg-amber-500/25'
+                            : ptrs.length > 0
+                            ? isLight
+                              ? 'border-blue-300 bg-blue-100/80'
+                              : 'border-sky-400/60 bg-sky-500/15'
+                            : isLight
+                            ? 'border-slate-300 bg-slate-100'
+                            : 'border-[#3B5487] bg-[#0D162B]'
+                        }`}
+                      >
+                        <span
+                          className={`text-[9px] font-mono font-extrabold uppercase tracking-tight ${
+                            nextRelinked
+                              ? isLight
+                                ? 'text-violet-800'
+                                : 'text-violet-200'
+                              : isLight
+                              ? 'text-slate-700'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          next
+                        </span>
+                        <span
+                          className={`mt-0.5 text-[10px] font-mono font-black px-1.5 py-0.5 rounded ${
+                            node.nextId
+                              ? isLight
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-sky-500/35 text-sky-100 border border-sky-400/60'
+                              : isLight
+                              ? 'bg-rose-200 text-rose-900'
+                              : 'bg-rose-950/80 text-rose-200 border border-rose-500/60'
+                          }`}
+                          title={node.nextId ? `next -> Node#${node.nextId}` : 'next = null'}
+                        >
+                          {node.nextId ? `→#${node.nextId}` : 'null'}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </motion.div>
+                  </motion.div>
 
-                {/* Link Connector */}
-                {!isLast && (
-                  <div className="pb-4 flex items-center">
-                    {ll.isDoubly ? (
-                      <ArrowLeftRight
-                        className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`}
-                      />
-                    ) : (
-                      <ArrowRight
-                        className={`w-4 h-4 ${isLight ? 'text-blue-600' : 'text-sky-400'}`}
-                      />
-                    )}
-                  </div>
-                )}
-              </React.Fragment>
-            );
-          })}
+                  {/* Animated Link Connector */}
+                  {!isLast && (
+                    <motion.div
+                      layout
+                      className="pb-4 flex flex-col items-center px-0.5"
+                    >
+                      {nextRelinked && (
+                        <span
+                          className={`text-[8px] font-mono font-extrabold px-1 rounded mb-0.5 ${
+                            isLight ? 'bg-violet-600 text-white' : 'bg-violet-500 text-white'
+                          }`}
+                        >
+                          re-linked
+                        </span>
+                      )}
+                      <div className="flex items-center">
+                        <div
+                          className={`h-0.5 w-4 rounded-full ${
+                            nextRelinked
+                              ? isLight
+                                ? 'bg-violet-600'
+                                : 'bg-violet-400'
+                              : isLight
+                              ? 'bg-blue-600'
+                              : 'bg-sky-400'
+                          }`}
+                        />
+                        {ll.isDoubly ? (
+                          <ArrowLeftRight
+                            className={`w-4 h-4 -ml-1 ${
+                              nextRelinked
+                                ? isLight
+                                  ? 'text-violet-700'
+                                  : 'text-violet-300'
+                                : isLight
+                                ? 'text-blue-700'
+                                : 'text-sky-400'
+                            }`}
+                          />
+                        ) : (
+                          <ArrowRight
+                            className={`w-4 h-4 -ml-1.5 ${
+                              nextRelinked
+                                ? isLight
+                                  ? 'text-violet-700'
+                                  : 'text-violet-300'
+                                : isLight
+                                ? 'text-blue-700'
+                                : 'text-sky-400'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </React.Fragment>
+              );
+            })}
 
-          {/* Tail Null or Cycle Target */}
-          <div className="pb-3.5 flex items-center gap-1.5">
-            <ArrowRight
-              className={`w-4 h-4 ${
-                ll.cycleToId
-                  ? isLight
+            {/* Tail Null or Cycle Target */}
+            <div className="pb-3.5 flex items-center gap-1 pl-0.5">
+              <ArrowRight
+                className={`w-4 h-4 ${
+                  ll.cycleToId
+                    ? isLight
+                      ? 'text-rose-700'
+                      : 'text-rose-400'
+                    : isLight
                     ? 'text-rose-600'
                     : 'text-rose-400'
-                  : isLight
-                  ? 'text-slate-400'
-                  : 'text-slate-500'
-              }`}
-            />
-            {ll.cycleToId ? (
-              <span
-                className={`px-2.5 py-1.5 rounded-lg border font-mono text-xs font-bold ${
-                  isLight
-                    ? 'bg-rose-100 border-rose-300 text-rose-800'
-                    : 'bg-rose-500/20 border-rose-400/50 text-rose-200'
                 }`}
-              >
-                ↺ Node#{ll.cycleToId}
-              </span>
-            ) : (
-              <span
-                className={`px-2.5 py-1.5 rounded-lg border border-dashed font-mono text-xs font-semibold ${
-                  isLight
-                    ? 'bg-slate-100 border-slate-300 text-slate-500'
-                    : 'bg-[#111A2E] border-[#2B3D63] text-slate-400'
-                }`}
-              >
-                null
-              </span>
-            )}
+              />
+              {ll.cycleToId ? (
+                <span
+                  className={`px-2.5 py-1.5 rounded-xl border-2 font-mono text-xs font-extrabold ${
+                    isLight
+                      ? 'bg-rose-100 border-rose-500 text-rose-900'
+                      : 'bg-rose-500/25 border-rose-400 text-rose-100'
+                  }`}
+                >
+                  ↺ Node#{ll.cycleToId}
+                </span>
+              ) : (
+                <span
+                  className={`px-2.5 py-1.5 rounded-xl border-2 border-dashed font-mono text-xs font-extrabold ${
+                    isLight
+                      ? 'bg-rose-50 border-rose-400 text-rose-900'
+                      : 'bg-rose-950/70 border-rose-500/70 text-rose-200'
+                  }`}
+                >
+                  null
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -1118,12 +1285,56 @@ const GridRenderer: React.FC<{ grid: GridSnapshot; isLight: boolean }> = ({ grid
   );
 };
 
+interface VarBoxEntry {
+  key: string;
+  name: string;
+  value: string;
+  scope: 'param' | 'local' | 'this' | 'caller';
+}
+
+function classifyVarValueBadge(val: string, isLight: boolean): { kindLabel: string; badgeCls: string } {
+  if (val === 'null') {
+    return {
+      kindLabel: 'null',
+      badgeCls: isLight
+        ? 'bg-rose-100 border-rose-400 text-rose-900'
+        : 'bg-rose-950/80 border-rose-500/80 text-rose-200',
+    };
+  }
+  if (/^"/.test(val) || /^'/.test(val)) {
+    return {
+      kindLabel: 'text',
+      badgeCls: isLight
+        ? 'bg-teal-100 border-teal-400 text-teal-950'
+        : 'bg-teal-950/75 border-teal-400/70 text-teal-200',
+    };
+  }
+  if (/#\d+$/.test(val) || /^[A-Z]\w*\(/.test(val) || val.startsWith('[')) {
+    return {
+      kindLabel: 'ref',
+      badgeCls: isLight
+        ? 'bg-indigo-100 border-indigo-400 text-indigo-950'
+        : 'bg-indigo-950/75 border-indigo-400/70 text-indigo-200',
+    };
+  }
+  return {
+    kindLabel: 'val',
+    badgeCls: isLight
+      ? 'bg-emerald-100 border-emerald-400 text-emerald-950'
+      : 'bg-emerald-950/75 border-emerald-400/70 text-emerald-200',
+  };
+}
+
 /* ==================== MAIN DATA STRUCTURE VIEW ==================== */
 export const DataStructureView: React.FC<DataStructureViewProps> = ({
   dataStructures,
   inlineVars,
   consoleOutput = '',
   callStack = [],
+  stepExplanation,
+  currentLine,
+  highlightType,
+  stepIndex = 0,
   theme,
 }) => {
   const isLight = theme === 'light';
@@ -1160,25 +1371,86 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
     heapObjects.length > 0 ||
     classHierarchy.length > 0;
 
-  const renderedNames = useMemo(() => {
-    const set = new Set<string>();
-    arrays.forEach((a) => set.add(a.name));
-    grids.forEach((g) => set.add(g.name));
-    linkedLists.forEach((l) => set.add(l.name));
-    binaryTrees.forEach((b) => set.add(b.name));
-    graphs.forEach((g) => set.add(g.name));
-    strings.forEach((s) => set.add(s.varName));
-    stringBuilders.forEach((sb) => set.add(sb.varName));
-    return set;
-  }, [arrays, grids, linkedLists, binaryTrees, graphs, strings, stringBuilders]);
+  const activeFrame = callStack.length > 0 ? callStack[callStack.length - 1] : undefined;
+  const activeThisObj = useMemo(() => heapObjects.find((o) => o.isActiveThis), [heapObjects]);
 
-  const scalarVars = useMemo(() => {
-    return Object.entries(inlineVars).filter(([k, v]) => {
-      if (renderedNames.has(k)) return false;
-      if (k === 'args' && v === '[]') return false;
-      return true;
-    });
-  }, [inlineVars, renderedNames]);
+  // Build ONE unified variable table (params, locals, active `this` fields, and caller context)
+  const variableRows = useMemo<VarBoxEntry[]>(() => {
+    const rows: VarBoxEntry[] = [];
+    const seenKeys = new Set<string>();
+
+    const pushRow = (name: string, value: string, scope: VarBoxEntry['scope']) => {
+      const k = `${scope}:${name}`;
+      if (seenKeys.has(k)) return;
+      seenKeys.add(k);
+      rows.push({ key: k, name, value, scope });
+    };
+
+    if (activeFrame) {
+      for (const [k, v] of Object.entries(activeFrame.args)) {
+        if (k === 'args' && activeFrame.methodName === 'main' && v === '[]') continue;
+        pushRow(k, v, 'param');
+      }
+      for (const [k, v] of Object.entries(activeFrame.locals)) {
+        pushRow(k, v, 'local');
+      }
+    } else {
+      for (const [k, v] of Object.entries(inlineVars)) {
+        if (k === 'args' && v === '[]') continue;
+        pushRow(k, v, 'local');
+      }
+    }
+
+    if (activeThisObj) {
+      for (const f of activeThisObj.fields) {
+        pushRow(`this.${f.name}`, f.value, 'this');
+      }
+    }
+
+    if (callStack.length > 1) {
+      const rootFrame = callStack[0];
+      for (const [k, v] of Object.entries(rootFrame.locals)) {
+        pushRow(`${rootFrame.methodName}.${k}`, v, 'caller');
+      }
+    }
+
+    return rows;
+  }, [activeFrame, activeThisObj, callStack, inlineVars]);
+
+  const currentVarsMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of variableRows) m.set(r.key, r.value);
+    return m;
+  }, [variableRows]);
+
+  const currentLlMap = useMemo(() => {
+    const m = new Map<string, NodePrevMeta>();
+    for (const ll of linkedLists) {
+      ll.nodes.forEach((n, idx) => {
+        if (!m.has(n.id)) {
+          m.set(n.id, { chainName: ll.name, index: idx, nextId: n.nextId });
+        }
+      });
+    }
+    return m;
+  }, [linkedLists]);
+
+  const prevStepRef = useRef<{
+    idx: number;
+    vars: Map<string, string>;
+    ll: Map<string, NodePrevMeta>;
+  }>({ idx: -1, vars: new Map(), ll: new Map() });
+
+  const isSequentialStep =
+    stepIndex > 0 && prevStepRef.current.idx === stepIndex - 1;
+  const prevVarsMap = isSequentialStep ? prevStepRef.current.vars : new Map<string, string>();
+  const prevLlMap = isSequentialStep ? prevStepRef.current.ll : new Map<string, NodePrevMeta>();
+
+  useEffect(() => {
+    prevStepRef.current = { idx: stepIndex, vars: currentVarsMap, ll: currentLlMap };
+  }, [stepIndex, currentVarsMap, currentLlMap]);
+
+  const usedLayoutIds = new Set<string>();
 
   return (
     <div
@@ -1186,40 +1458,163 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
         isLight ? 'canvas-dots-light' : 'canvas-dots-dark'
       }`}
     >
-      {/* Live Variables Strip */}
-      {scalarVars.length > 0 && (
-        <div className={`rounded-2xl px-4 py-3 ${cardSurface(isLight)}`}>
-          <div className="flex items-center gap-2 mb-2">
-            <Variable className={`w-3.5 h-3.5 ${isLight ? 'text-blue-600' : 'text-sky-400'}`} />
-            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              Live Variables
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {scalarVars.map(([k, v]) => (
+      {/* Live Step Action Banner */}
+      {stepExplanation && (
+        <motion.div
+          key={`banner-${stepIndex}`}
+          initial={{ opacity: 0.75, y: -3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16 }}
+          className={`rounded-2xl px-4 py-2.5 border-2 flex items-start gap-2.5 ${
+            highlightType === 'recursive-call'
+              ? isLight
+                ? 'bg-blue-50 border-blue-400 text-blue-950'
+                : 'bg-sky-950/75 border-sky-400/70 text-sky-100'
+              : highlightType === 'return'
+              ? isLight
+                ? 'bg-violet-50 border-violet-400 text-violet-950'
+                : 'bg-violet-950/75 border-violet-400/70 text-violet-100'
+              : isLight
+              ? 'bg-amber-50 border-amber-400 text-slate-950'
+              : 'bg-amber-950/60 border-amber-400/70 text-amber-100'
+          }`}
+        >
+          <span
+            className={`shrink-0 mt-0.5 text-[10px] font-mono font-black px-2 py-0.5 rounded-md ${
+              isLight ? 'bg-slate-900 text-white' : 'bg-white/15 text-white border border-white/25'
+            }`}
+          >
+            {currentLine ? `L${currentLine}` : `STEP ${stepIndex + 1}`}
+          </span>
+          <p className="text-xs font-semibold leading-snug">{stepExplanation}</p>
+        </motion.div>
+      )}
+
+      {/* Single Unified Variables & Stored Values Box */}
+      {variableRows.length > 0 && (
+        <div className={`rounded-2xl p-3.5 ${cardSurface(isLight)}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2">
               <div
-                key={k}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-xs ${
+                className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
                   isLight
-                    ? 'bg-blue-50/70 border-blue-200'
-                    : 'bg-[#121D36] border-[#293C64]'
+                    ? 'bg-blue-100 border-blue-300 text-blue-800'
+                    : 'bg-sky-500/20 border-sky-400/50 text-sky-300'
                 }`}
               >
-                <span className={isLight ? 'text-blue-700 font-bold' : 'text-sky-300 font-bold'}>
-                  {k}
-                </span>
-                <span className="text-slate-400">=</span>
-                <span className={`font-extrabold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>{v}</span>
+                <Variable className="w-4 h-4" />
               </div>
-            ))}
+              <div>
+                <span className={`text-xs font-extrabold uppercase tracking-wide ${isLight ? 'text-slate-950' : 'text-white'}`}>
+                  Variables &amp; Stored Values
+                </span>
+                {activeFrame && (
+                  <span
+                    className={`ml-2 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                      isLight
+                        ? 'bg-slate-100 border-slate-300 text-slate-800'
+                        : 'bg-[#172542] border-[#314A7A] text-sky-200'
+                    }`}
+                  >
+                    in {activeFrame.methodName}
+                  </span>
+                )}
+              </div>
+            </div>
+            <span
+              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                isLight
+                  ? 'bg-slate-100 border-slate-300 text-slate-700'
+                  : 'bg-[#15223D] border-[#2C416B] text-slate-300'
+              }`}
+            >
+              {variableRows.length} active
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {variableRows.map((row) => {
+              const prevVal = prevVarsMap.get(row.key);
+              const isUpdated = isSequentialStep && (prevVal === undefined || prevVal !== row.value);
+              const { badgeCls } = classifyVarValueBadge(row.value, isLight);
+
+              const scopeStyle =
+                row.scope === 'param'
+                  ? isLight
+                    ? 'bg-blue-100 text-blue-900 border-blue-300'
+                    : 'bg-sky-500/25 text-sky-200 border-sky-400/50'
+                  : row.scope === 'this'
+                  ? isLight
+                    ? 'bg-amber-100 text-amber-900 border-amber-300'
+                    : 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                  : row.scope === 'caller'
+                  ? isLight
+                    ? 'bg-slate-200 text-slate-800 border-slate-300'
+                    : 'bg-slate-700/60 text-slate-200 border-slate-500/50'
+                  : isLight
+                  ? 'bg-violet-100 text-violet-900 border-violet-300'
+                  : 'bg-violet-500/25 text-violet-200 border-violet-400/50';
+
+              return (
+                <motion.div
+                  key={row.key}
+                  layout
+                  animate={isUpdated ? { scale: [1, 1.025, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.18 }}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 font-mono text-xs ${
+                    isUpdated
+                      ? isLight
+                        ? 'bg-amber-50 border-amber-500 shadow-xs'
+                        : 'bg-amber-500/15 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.2)]'
+                      : isLight
+                      ? 'bg-slate-100/90 border-slate-300'
+                      : 'bg-[#14203B] border-[#2D436E]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`font-extrabold truncate ${isLight ? 'text-slate-950' : 'text-white'}`}>
+                      {row.name}
+                    </span>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${scopeStyle}`}>
+                      {row.scope === 'this' ? 'field' : row.scope}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isUpdated && (
+                      <Sparkles className={`w-3 h-3 ${isLight ? 'text-amber-600' : 'text-amber-300'}`} />
+                    )}
+                    <span className={`font-black ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>→</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg border font-extrabold max-w-[165px] truncate ${badgeCls}`}
+                      title={row.value}
+                    >
+                      {row.value}
+                    </span>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Linked Lists */}
-      {linkedLists.map((ll, idx) => (
-        <LinkedListRenderer key={`ll-${ll.name}-${idx}`} ll={ll} isLight={isLight} />
-      ))}
+      {/* Animated Linked Lists Stage */}
+      {linkedLists.length > 0 && (
+        <LayoutGroup id="linked-lists">
+          <div className="space-y-3.5">
+            {linkedLists.map((ll, idx) => (
+              <LinkedListRenderer
+                key={`ll-${ll.name}-${ll.role ?? idx}`}
+                ll={ll}
+                isLight={isLight}
+                prevNodesMap={prevLlMap}
+                usedLayoutIds={usedLayoutIds}
+              />
+            ))}
+          </div>
+        </LayoutGroup>
+      )}
 
       {/* Binary Trees (SVG) */}
       {binaryTrees.map((bt, idx) => (
@@ -1631,11 +2026,11 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 className={`rounded-xl border-2 p-2.5 transition ${
                   cls.activeExecution
                     ? isLight
-                      ? 'bg-violet-50 border-violet-500 ring-1 ring-violet-300'
-                      : 'bg-violet-500/20 border-violet-400 shadow-[0_0_14px_rgba(167,139,250,0.28)]'
+                      ? 'bg-violet-100/80 border-violet-600 ring-1 ring-violet-400'
+                      : 'bg-violet-500/25 border-violet-400 shadow-[0_0_14px_rgba(167,139,250,0.32)]'
                     : isLight
-                    ? 'bg-slate-50 border-slate-200'
-                    : 'bg-[#121B30] border-[#253556]'
+                    ? 'bg-slate-100 border-slate-300'
+                    : 'bg-[#15223E] border-[#314873]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1696,12 +2091,12 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 )}
 
                 {cls.fields.length > 0 && (
-                  <div className={`text-[10px] font-mono truncate ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                  <div className={`text-[10px] font-mono font-semibold truncate ${isLight ? 'text-slate-800' : 'text-slate-300'}`}>
                     Fields: {cls.fields.join(', ')}
                   </div>
                 )}
                 {cls.methods.length > 0 && (
-                  <div className={`text-[10px] font-mono truncate mt-0.5 ${isLight ? 'text-violet-700' : 'text-violet-300'}`}>
+                  <div className={`text-[10px] font-mono font-bold truncate mt-0.5 ${isLight ? 'text-violet-800' : 'text-violet-300'}`}>
                     Methods: {cls.methods.join(', ')}
                   </div>
                 )}
@@ -1739,20 +2134,20 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 className={`rounded-xl border-2 p-2.5 ${
                   obj.isActiveThis
                     ? isLight
-                      ? 'bg-amber-50 border-amber-500 viz-active-amber'
-                      : 'bg-amber-500/15 border-amber-400 viz-active-amber'
+                      ? 'bg-amber-100/70 border-amber-600 viz-active-amber'
+                      : 'bg-amber-500/20 border-amber-400 viz-active-amber'
                     : isLight
-                    ? 'bg-slate-50 border-slate-200'
-                    : 'bg-[#121B30] border-[#253556]'
+                    ? 'bg-slate-100 border-slate-300'
+                    : 'bg-[#15223E] border-[#314873]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    <span className={`font-mono text-xs font-extrabold ${isLight ? 'text-slate-950' : 'text-white'}`}>
                       {obj.label}
                     </span>
                     {obj.inheritanceChain.length > 1 && (
-                      <span className="text-[10px] font-mono text-slate-400">
+                      <span className={`text-[10px] font-mono font-semibold ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                         ({obj.inheritanceChain.join(' → ')})
                       </span>
                     )}
@@ -1769,10 +2164,10 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                     {obj.referencedBy.map((ref) => (
                       <span
                         key={ref}
-                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                        className={`text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded border ${
                           isLight
-                            ? 'bg-blue-50 border-blue-200 text-blue-800'
-                            : 'bg-sky-500/20 border-sky-400/45 text-sky-200'
+                            ? 'bg-blue-100 border-blue-400 text-blue-900'
+                            : 'bg-sky-500/25 border-sky-400/60 text-sky-100'
                         }`}
                       >
                         ref: {ref} →
@@ -1782,25 +2177,29 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
                 )}
 
                 {obj.fields.length === 0 ? (
-                  <div className="text-[10px] font-mono text-slate-500 italic">(no instance fields)</div>
+                  <div className={`text-[10px] font-mono italic ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>(no instance fields)</div>
                 ) : (
                   <div className="space-y-1">
                     {obj.fields.map((f) => (
                       <div
                         key={f.name}
-                        className={`flex items-center justify-between px-2 py-1 rounded border text-[11px] font-mono ${
-                          isLight ? 'bg-white border-slate-200' : 'bg-[#0B1120] border-[#1E2B45]'
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] font-mono ${
+                          isLight ? 'bg-white border-slate-300' : 'bg-[#0B1222] border-[#26385E]'
                         }`}
                       >
-                        <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>{f.name}</span>
+                        <span className={`font-bold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>{f.name}</span>
                         <span
-                          className={`font-bold ${
-                            f.isRef
+                          className={`font-extrabold ${
+                            f.value === 'null'
                               ? isLight
-                                ? 'text-violet-700'
-                                : 'text-violet-300'
+                                ? 'text-rose-800'
+                                : 'text-rose-300'
+                              : f.isRef
+                              ? isLight
+                                ? 'text-indigo-800'
+                                : 'text-indigo-300'
                               : isLight
-                              ? 'text-emerald-700'
+                              ? 'text-emerald-800'
                               : 'text-emerald-300'
                           }`}
                         >
@@ -1817,7 +2216,7 @@ export const DataStructureView: React.FC<DataStructureViewProps> = ({
       )}
 
       {/* Empty fallback */}
-      {!hasAny && scalarVars.length === 0 && (
+      {!hasAny && variableRows.length === 0 && (
         <div className={`rounded-2xl p-6 text-center ${cardSurface(isLight)}`}>
           <p className={`text-sm font-bold mb-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Ready to Visualize

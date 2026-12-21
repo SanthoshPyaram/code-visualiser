@@ -71,6 +71,7 @@ export interface ListSnapshot {
 export interface LinkedListNodeSnapshot {
   id: string;
   val: string;
+  nextId?: string | null;
   active?: boolean;
   pointers?: string[];
 }
@@ -81,6 +82,7 @@ export interface LinkedListSnapshot {
   isDoubly?: boolean;
   cycleToId?: string;
   nullPointers?: string[];
+  role?: 'primary' | 'detached' | 'constructing';
 }
 
 export interface BinaryTreeNodeSnapshot {

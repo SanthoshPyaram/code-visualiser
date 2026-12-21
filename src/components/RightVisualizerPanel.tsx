@@ -216,6 +216,10 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
               inlineVars={current?.inlineVars ?? {}}
               consoleOutput={current?.consoleOutput ?? ''}
               callStack={current?.callStack ?? []}
+              stepExplanation={current?.explanation}
+              currentLine={current?.line}
+              highlightType={current?.highlightType}
+              stepIndex={currentStepIndex}
               theme={theme}
             />
           ))}
@@ -250,6 +254,10 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
                   inlineVars={current?.inlineVars ?? {}}
                   consoleOutput={current?.consoleOutput ?? ''}
                   callStack={current?.callStack ?? []}
+                  stepExplanation={current?.explanation}
+                  currentLine={current?.line}
+                  highlightType={current?.highlightType}
+                  stepIndex={currentStepIndex}
                   theme={theme}
                 />
               ) : (
