@@ -852,4 +852,83 @@ public class Main {
     expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['12', '8', '4']);
     expect(last.dataStructures.linkedLists[0].nodes[2].nextId).toBeNull();
   });
+
+  it('catches undeclared symbols (return m), wrong method arity, static misuse, missing returns, and runtime Arithmetic/ArrayIndex exceptions', () => {
+    const buggyBs = `
+class BS {
+  public static void main(String[] args) {
+    int[] arr = {2, 5, 7, 9, 12, 19, 76, 89, 99};
+    int tar = 89;
+    int ans = search(arr, tar, 0, arr.length - 1);
+    System.out.println(ans);
+  }
+  static int search(int[] arr, int tar, int st, int e) {
+    if (st > e) return -1;
+    int mid = st + (e - st) / 2;
+    if (arr[mid] == tar) return m;
+    else if (tar < arr[mid]) {
+      return search(arr, tar, st, mid - 1);
+    }
+    return search(arr, tar, mid + 1, e);
+  }
+}
+`;
+    const buggyRes = executeJavaProgram(buggyBs, { mode: 'fast' });
+    expect(buggyRes.success).toBe(false);
+    expect(buggyRes.errors.length).toBeGreaterThan(0);
+    expect(buggyRes.errors[0].line).toBe(12);
+    expect(buggyRes.errors[0].message).toContain('cannot find symbol');
+    expect(buggyRes.errors[0].message).toContain('"m"');
+    expect(buggyRes.errors[0].message).toContain('did you mean "mid"');
+    expect(buggyRes.consoleOutput).toBe('');
+
+    const fixedBs = buggyBs.replace('return m;', 'return mid;');
+    const fixedRes = executeJavaProgram(fixedBs, { mode: 'visual' });
+    expect(fixedRes.errors).toEqual([]);
+    expect(fixedRes.success).toBe(true);
+    expect(fixedRes.consoleOutput.trim()).toBe('7');
+
+    const badArityAndReturn = `
+class Demo {
+  int instanceField = 10;
+  static void helper(int a) {}
+  static int broken(int x) {
+    helper();
+    int y = instanceField;
+    if (x > 0) return x;
+  }
+  public static void main(String[] args) {
+    System.out.println(broken(1));
+  }
+}
+`;
+    const badRes = executeJavaProgram(badArityAndReturn, { mode: 'fast' });
+    expect(badRes.success).toBe(false);
+    expect(badRes.errors.some((e) => e.message.includes('cannot be applied to 0 argument'))).toBe(true);
+    expect(badRes.errors.some((e) => e.message.includes('non-static variable "instanceField"'))).toBe(true);
+    expect(badRes.errors.some((e) => e.message.includes('missing return statement'))).toBe(true);
+
+    const runtimeChecks = `
+public class Main {
+  public static void main(String[] args) {
+    try {
+      int x = 10 / 0;
+      System.out.println(x);
+    } catch (ArithmeticException e) {
+      System.out.println("CAUGHT_DIV0");
+    }
+    try {
+      int[] a = {1, 2};
+      System.out.println(a[5]);
+    } catch (ArrayIndexOutOfBoundsException e) {
+      System.out.println("CAUGHT_OOB");
+    }
+  }
+}
+`;
+    const rtRes = executeJavaProgram(runtimeChecks, { mode: 'fast' });
+    expect(rtRes.errors).toEqual([]);
+    expect(rtRes.success).toBe(true);
+    expect(rtRes.consoleOutput.trim().split(/\r?\n/)).toEqual(['CAUGHT_DIV0', 'CAUGHT_OOB']);
+  });
 });

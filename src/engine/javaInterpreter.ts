@@ -78,6 +78,9 @@ class InputMissingSignal {
 class AccessViolationSignal {
   constructor(public line: number, public message: string, public file?: string) {}
 }
+class RuntimeErrorSignal {
+  constructor(public line: number, public message: string, public file?: string) {}
+}
 class StackOverflowSignal {
   constructor(public methodName: string, public argsSummary: string) {}
 }
@@ -1286,8 +1289,11 @@ function executeCompiledProgram(
       clsStatic[name].val = coerceByType(clsStatic[name].type, val);
       return;
     }
-    // Fallback declare in top scope
-    frame.scopes[frame.scopes.length - 1].vars[name] = { val, type: 'Object' };
+    throw new RuntimeErrorSignal(
+      frame.currentLine,
+      `Compile/Runtime Error: cannot find symbol — variable "${name}" is not declared.`,
+      program.classes[frame.className]?.sourceFile
+    );
   }
 
   function coerceByType(typeStr: string, val: JavaVal): JavaVal {
@@ -1999,16 +2005,20 @@ function executeCompiledProgram(
       : returnVal;
   }
 
-  function throwNpe(line: number, msg: string): never {
+  function throwJavaException(className: string, line: number, msg: string): never {
     throw new ThrownExceptionSignal(
       {
         __kind: 'object',
-        className: 'NullPointerException',
+        className,
         id: nextObjId++,
         fields: { message: msg },
       },
       line
     );
+  }
+
+  function throwNpe(line: number, msg: string): never {
+    throwJavaException('NullPointerException', line, msg);
   }
 
   function invokeMemberMethod(targetVal: JavaVal, name: string, argVals: JavaVal[], line: number): JavaVal {
@@ -2709,8 +2719,17 @@ function executeCompiledProgram(
         const r = toNumber(evalExpr(target.target.index, frame));
         const c = toNumber(evalExpr(target.index, frame));
         if (isJavaObjectKind<JavaArray>(gridVal, 'array')) {
+          if (r < 0 || r >= gridVal.items.length) {
+            throwJavaException('ArrayIndexOutOfBoundsException', target.line, `Index ${r} out of bounds for length ${gridVal.items.length}`);
+          }
           const rowArr = gridVal.items[r];
+          if (rowArr === null || rowArr === undefined) {
+            throwNpe(target.line, 'Cannot store into array row because row is null');
+          }
           if (isJavaObjectKind<JavaArray>(rowArr, 'array')) {
+            if (c < 0 || c >= rowArr.items.length) {
+              throwJavaException('ArrayIndexOutOfBoundsException', target.line, `Index ${c} out of bounds for length ${rowArr.items.length}`);
+            }
             const cur = rowArr.items[c] ?? 0;
             const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
             const coerced = coerceByType(rowArr.elementType, next);
@@ -2726,6 +2745,9 @@ function executeCompiledProgram(
         const arrVal = evalExpr(target.target, frame);
         const idx = toNumber(evalExpr(target.index, frame));
         if (isJavaObjectKind<JavaArray>(arrVal, 'array')) {
+          if (idx < 0 || idx >= arrVal.items.length) {
+            throwJavaException('ArrayIndexOutOfBoundsException', target.line, `Index ${idx} out of bounds for length ${arrVal.items.length}`);
+          }
           const cur = arrVal.items[idx] ?? 0;
           const next = op === '=' ? rhsEval() : applyCompoundOp(op, cur, rhsEval());
           const coerced = coerceByType(arrVal.elementType, next);
@@ -2806,7 +2828,11 @@ function executeCompiledProgram(
       case 'var': {
         const cell = findVarCell(frame, expr.name);
         if (cell) return cell.val;
-        return null;
+        throw new RuntimeErrorSignal(
+          expr.line,
+          `Compile/Runtime Error: cannot find symbol — variable "${expr.name}" is not declared.`,
+          program.classes[frame.className]?.sourceFile
+        );
       }
       case 'assign':
         return assignTarget(expr.target, expr.op, () => evalExpr(expr.value, frame), frame);
@@ -2849,14 +2875,25 @@ function executeCompiledProgram(
           case '*': return toNumber(l) * toNumber(r);
           case '/': {
             const rn = toNumber(r);
-            if (rn === 0) return 0;
             const ln = toNumber(l);
-            if (Number.isInteger(ln) && Number.isInteger(rn) && !isFloatExpr(expr.left) && !isFloatExpr(expr.right)) {
+            const isIntDiv = Number.isInteger(ln) && Number.isInteger(rn) && !isFloatExpr(expr.left) && !isFloatExpr(expr.right);
+            if (rn === 0) {
+              if (isIntDiv) throwJavaException('ArithmeticException', expr.line, '/ by zero');
+              return ln / rn;
+            }
+            if (isIntDiv) {
               return Math.trunc(ln / rn);
             }
             return ln / rn;
           }
-          case '%': return toNumber(l) % toNumber(r);
+          case '%': {
+            const rn = toNumber(r);
+            const ln = toNumber(l);
+            if (rn === 0 && Number.isInteger(ln) && Number.isInteger(rn) && !isFloatExpr(expr.left) && !isFloatExpr(expr.right)) {
+              throwJavaException('ArithmeticException', expr.line, '/ by zero');
+            }
+            return ln % rn;
+          }
           case '<': return toNumber(l) < toNumber(r);
           case '<=': return toNumber(l) <= toNumber(r);
           case '>': return toNumber(l) > toNumber(r);
@@ -2940,6 +2977,9 @@ function executeCompiledProgram(
         const tVal = evalExpr(expr.target, frame);
         const idx = toNumber(evalExpr(expr.index, frame));
         if (isJavaObjectKind<JavaArray>(tVal, 'array')) {
+          if (idx < 0 || idx >= tVal.items.length) {
+            throwJavaException('ArrayIndexOutOfBoundsException', expr.line, `Index ${idx} out of bounds for length ${tVal.items.length}`);
+          }
           return tVal.items[idx] ?? null;
         }
         if (tVal === null || tVal === undefined) {
@@ -3004,7 +3044,11 @@ function executeCompiledProgram(
           if (mainRes) {
             return callUserMethod(mainRes.cls, mainRes.method, argVals, expr.line, mainRes.method.isStatic ? undefined : frame.thisObj);
           }
-          return undefined;
+          throw new RuntimeErrorSignal(
+            expr.line,
+            `Compile/Runtime Error: cannot find symbol — method "${expr.name}(...)".`,
+            program.classes[frame.className]?.sourceFile
+          );
         }
         if (expr.target.kind === 'super') {
           const callerCls = program.classes[frame.className];
@@ -3503,7 +3547,7 @@ function executeCompiledProgram(
           explanation: stackOverflowReason,
         });
       }
-    } else if (sig instanceof AccessViolationSignal) {
+    } else if (sig instanceof AccessViolationSignal || sig instanceof RuntimeErrorSignal) {
       return evalContextError(sig.line, sig.message, sig.file);
     } else if (sig instanceof InputMissingSignal) {
       return evalContextError(sig.line, sig.message);

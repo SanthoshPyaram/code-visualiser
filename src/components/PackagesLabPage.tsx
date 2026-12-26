@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { java } from '@codemirror/lang-java';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
@@ -37,7 +37,7 @@ import { compileJavaProject, type AccessModifier, type ClassIR } from '../engine
 import { executeJavaProject } from '../engine/javaInterpreter';
 import type { CompileRunResult } from '../types/visualizer';
 import type { DirHandle, SaveCodeResult, SavePackageProjectResult } from '../utils/fileSystemVault';
-import type { ThemeMode } from './CodeEditorPanel';
+import { compileErrorsField, setCompileErrorsEffect, type ThemeMode } from './CodeEditorPanel';
 
 const STORAGE_KEY_FILES = 'packages_lab_files_v1';
 const STORAGE_KEY_ACTIVE = 'packages_lab_active_v1';
@@ -269,12 +269,31 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
     return Array.from(byPkg.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [liveCompiled]);
 
+  const editorViewRef = useRef<EditorView | null>(null);
+
   const extensions = useMemo(() => {
-    const base = [java(), isLight ? lightThemeExt : darkThemeExt];
+    const base = [java(), isLight ? lightThemeExt : darkThemeExt, compileErrorsField];
     if (isLight) base.push(syntaxHighlighting(lightJavaHighlight));
     else base.push(oneDark);
     return base;
   }, [isLight]);
+
+  const activeFileErrors = useMemo(() => {
+    const all = liveCompiled.errors.length > 0 ? liveCompiled.errors : (runResult?.errors ?? []);
+    if (!activeFile) return all;
+    return all.filter((e) => !e.file || e.file === activeFile.path);
+  }, [liveCompiled.errors, runResult, activeFile]);
+
+  useEffect(() => {
+    const view = editorViewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: setCompileErrorsEffect.of({
+        errors: activeFileErrors,
+        theme: isLight ? 'light' : 'dark',
+      }),
+    });
+  }, [activeFileErrors, isLight, activeFile?.path, activeFile?.code]);
 
   const activePreset = useMemo(
     () => PACKAGE_PRESETS.find((p) => p.id === activePresetId),
@@ -872,6 +891,9 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
                 className="h-full"
                 extensions={extensions}
                 onChange={handleUpdateActiveCode}
+                onCreateEditor={(view) => {
+                  editorViewRef.current = view;
+                }}
                 basicSetup={{
                   lineNumbers: true,
                   highlightActiveLineGutter: true,

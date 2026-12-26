@@ -25,8 +25,10 @@ import { buildDefaultArgForType, compileJavaSource } from '../engine/javaAst';
 import { suggestJavaFileName, type DirHandle, type SaveCodeResult } from '../utils/fileSystemVault';
 import {
   activeLineField,
+  compileErrorsField,
   lightJavaHighlight,
   setActiveLineEffect,
+  setCompileErrorsEffect,
   studioDarkEditorTheme,
   studioLightEditorTheme,
   type ActiveLineMeta,
@@ -230,10 +232,33 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   const extensions = useMemo(
     () =>
       theme === 'light'
-        ? [java(), studioLightEditorTheme, syntaxHighlighting(lightJavaHighlight), activeLineField]
-        : [java(), oneDark, studioDarkEditorTheme, activeLineField],
+        ? [java(), studioLightEditorTheme, syntaxHighlighting(lightJavaHighlight), activeLineField, compileErrorsField]
+        : [java(), oneDark, studioDarkEditorTheme, activeLineField, compileErrorsField],
     [theme]
   );
+
+  const liveErrors = useMemo(() => {
+    if (astPreview.errors.length > 0) return astPreview.errors;
+    if (rightMode === 'visualizer') return visualResult?.errors ?? [];
+    return fastResult?.errors ?? [];
+  }, [astPreview.errors, rightMode, visualResult, fastResult]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({ effects: setCompileErrorsEffect.of({ errors: liveErrors, theme }) });
+  }, [liveErrors, theme, ownCode]);
+
+  const jumpToEditorLine = (lineNum: number) => {
+    const view = viewRef.current;
+    if (!view || lineNum < 1 || lineNum > view.state.doc.lines) return;
+    const linePos = view.state.doc.line(lineNum).from;
+    view.dispatch({
+      selection: { anchor: linePos },
+      effects: EditorView.scrollIntoView(linePos, { y: 'center' }),
+    });
+    view.focus();
+  };
 
   const steps = visualResult?.steps ?? [];
   const currentStep = rightMode === 'visualizer' ? steps[currentStepIndex] : undefined;
@@ -361,6 +386,21 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 <span className={`text-xs font-bold tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   {fileName || 'Main.java'}
                 </span>
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                    liveErrors.length === 0
+                      ? isLight
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                      : isLight
+                      ? 'bg-rose-100 text-rose-800 border-rose-300'
+                      : 'bg-rose-500/25 text-rose-200 border-rose-400/60'
+                  }`}
+                >
+                  {liveErrors.length === 0
+                    ? '✓ Ready'
+                    : `✗ ${liveErrors.length} Error${liveErrors.length > 1 ? 's' : ''}`}
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -433,25 +473,31 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
               </div>
             )}
 
-            {/* Errors Banner when visualizing */}
-            {rightMode === 'visualizer' && visualResult && visualResult.errors.length > 0 && (
+            {/* Live Real-Time Compile / Runtime Diagnostics Banner */}
+            {liveErrors.length > 0 && (
               <div
-                className={`px-3 py-2 border-b flex items-start gap-2 shrink-0 ${
+                className={`px-3 py-2 border-b flex items-start gap-2 shrink-0 max-h-28 overflow-y-auto ${
                   isLight
-                    ? 'bg-rose-50 border-rose-200 text-rose-800'
-                    : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                    ? 'bg-rose-50 border-rose-300 text-rose-900'
+                    : 'bg-rose-950/70 border-rose-500/50 text-rose-200'
                 }`}
               >
                 <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
-                <div className="text-xs space-y-0.5">
-                  {visualResult.errors.map((err, i) => (
-                    <div key={i}>
-                      <span className="font-mono font-bold">
+                <div className="text-xs space-y-1 w-full">
+                  {liveErrors.map((err, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => jumpToEditorLine(err.line)}
+                      className="block text-left w-full hover:underline cursor-pointer"
+                      title="Click to jump to error line"
+                    >
+                      <span className={`font-mono font-bold ${isLight ? 'text-rose-700' : 'text-rose-300'}`}>
                         Line {err.line}
                         {err.column ? `:${err.column}` : ''}:
                       </span>{' '}
                       {err.message}
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -618,6 +664,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   setIsPlaying(false);
                   setCurrentStepIndex(idx);
                 }}
+                compileErrors={visualResult?.errors.length ? visualResult.errors : astPreview.errors}
                 theme={theme}
                 runKey={runKey}
                 isExpanded={isExpanded}

@@ -94,6 +94,64 @@ class InlineVarsWidget extends WidgetType {
 
 export const setActiveLineEffect = StateEffect.define<ActiveLineMeta | null>();
 
+export interface CompileErrorMeta {
+  errors: CompileError[];
+  theme: ThemeMode;
+}
+
+class InlineErrorWidget extends WidgetType {
+  constructor(readonly message: string, readonly theme: ThemeMode) {
+    super();
+  }
+
+  eq(other: InlineErrorWidget) {
+    return other.message === this.message && other.theme === this.theme;
+  }
+
+  toDOM() {
+    const span = document.createElement('span');
+    const isLight = this.theme === 'light';
+    span.textContent = `⚠ ${this.message}`;
+    span.className = 'inline-flex items-center ml-4 select-none align-middle';
+    span.style.cssText = isLight
+      ? 'font-size:11px;font-weight:700;color:#BE123C;background:#FFE4E6;padding:1px 9px;border-radius:6px;border:1px solid #FDA4AF;'
+      : 'font-size:11px;font-weight:700;color:#FECDD3;background:rgba(136,19,55,0.75);padding:1px 9px;border-radius:6px;border:1px solid rgba(251,113,133,0.6);';
+    return span;
+  }
+}
+
+export const setCompileErrorsEffect = StateEffect.define<CompileErrorMeta | null>();
+
+export const compileErrorsField = StateField.define<DecorationSet>({
+  create() {
+    return Decoration.none;
+  },
+  update(decos, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setCompileErrorsEffect)) {
+        if (!e.value || e.value.errors.length === 0) return Decoration.none;
+        const { errors, theme } = e.value;
+        const byLine = new Map<number, string>();
+        for (const err of errors) {
+          const lineNum = Math.min(Math.max(1, err.line || 1), tr.state.doc.lines);
+          if (!byLine.has(lineNum)) {
+            byLine.set(lineNum, err.message);
+          }
+        }
+        const decs: Array<ReturnType<Decoration['range']>> = [];
+        for (const [lineNum, msg] of Array.from(byLine.entries()).sort((a, b) => a[0] - b[0])) {
+          const lineObj = tr.state.doc.line(lineNum);
+          decs.push(Decoration.line({ attributes: { class: 'cm-line-error' } }).range(lineObj.from));
+          decs.push(Decoration.widget({ widget: new InlineErrorWidget(msg, theme), side: 1 }).range(lineObj.to));
+        }
+        return Decoration.set(decs, true);
+      }
+    }
+    return decos.map(tr.changes);
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 export const activeLineField = StateField.define<DecorationSet>({
   create() {
     return Decoration.none;
@@ -277,8 +335,8 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
   const extensions = useMemo(
     () =>
       theme === 'light'
-        ? [java(), studioLightEditorTheme, syntaxHighlighting(lightJavaHighlight), activeLineField]
-        : [java(), oneDark, studioDarkEditorTheme, activeLineField],
+        ? [java(), studioLightEditorTheme, syntaxHighlighting(lightJavaHighlight), activeLineField, compileErrorsField]
+        : [java(), oneDark, studioDarkEditorTheme, activeLineField, compileErrorsField],
     [theme]
   );
 
@@ -298,6 +356,25 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
       });
     }
   }, [activeLine, highlightType, inlineVars, isPausedWaiting, theme]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: setCompileErrorsEffect.of({ errors, theme }),
+    });
+  }, [errors, theme, code]);
+
+  const jumpToLine = (lineNum: number) => {
+    const view = viewRef.current;
+    if (!view || lineNum < 1 || lineNum > view.state.doc.lines) return;
+    const lineObj = view.state.doc.line(lineNum);
+    view.dispatch({
+      selection: { anchor: lineObj.from },
+      effects: EditorView.scrollIntoView(lineObj.from, { y: 'center' }),
+    });
+    view.focus();
+  };
 
   const isLight = theme === 'light';
 
@@ -336,6 +413,19 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
             }`}
           >
             {detectedEntryMode === 'main' ? 'main()' : 'Method'}
+          </span>
+          <span
+            className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+              errors.length === 0
+                ? isLight
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                  : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                : isLight
+                ? 'bg-rose-100 text-rose-800 border-rose-300'
+                : 'bg-rose-500/25 text-rose-200 border-rose-400/60'
+            }`}
+          >
+            {errors.length === 0 ? '✓ Ready' : `✗ ${errors.length} Error${errors.length > 1 ? 's' : ''}`}
           </span>
         </div>
 
@@ -411,15 +501,21 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
           }`}
         >
           <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
-          <div className="text-xs space-y-0.5">
+          <div className="text-xs space-y-1">
             {errors.map((err, i) => (
-              <div key={i}>
+              <button
+                key={i}
+                type="button"
+                onClick={() => jumpToLine(err.line)}
+                className="block text-left w-full hover:underline cursor-pointer"
+                title="Click to jump to error line"
+              >
                 <span className={`font-mono font-bold ${isLight ? 'text-rose-700' : 'text-rose-300'}`}>
                   Line {err.line}
                   {err.column ? `:${err.column}` : ''}:
                 </span>{' '}
                 {err.message}
-              </div>
+              </button>
             ))}
           </div>
         </div>

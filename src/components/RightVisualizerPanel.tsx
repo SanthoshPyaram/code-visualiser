@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Columns2, Eye, GitBranch, Maximize2, Minimize2 } from 'lucide-react';
-import type { ExecutionStep } from '../types/visualizer';
+import { AlertCircle, BookOpen, Columns2, Eye, GitBranch, Maximize2, Minimize2 } from 'lucide-react';
+import type { CompileError, ExecutionStep } from '../types/visualizer';
 import type { ThemeMode } from './CodeEditorPanel';
 import { RecursionTreeView } from './RecursionTreeView';
 import { DataStructureView } from './DataStructureView';
@@ -57,6 +57,7 @@ interface RightVisualizerPanelProps {
   steps: ExecutionStep[];
   currentStepIndex: number;
   onJumpToStep: (idx: number) => void;
+  compileErrors?: CompileError[];
   theme: ThemeMode;
   runKey: number;
   isExpanded?: boolean;
@@ -67,6 +68,7 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
   steps,
   currentStepIndex,
   onJumpToStep,
+  compileErrors = [],
   theme,
   runKey,
   isExpanded = false,
@@ -202,53 +204,63 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
 
       {/* Tab Content */}
       <div className="flex-1 min-h-0 overflow-hidden">
-        {viewTab === 'auto' &&
-          (autoShowsTree ? (
-            <RecursionTreeView
-              treeNodes={current?.treeNodes ?? {}}
-              rootNodeId={current?.rootNodeId}
-              activeNodeId={current?.activeNodeId}
-              theme={theme}
-            />
-          ) : (
-            <DataStructureView
-              dataStructures={current?.dataStructures ?? emptyDS}
-              inlineVars={current?.inlineVars ?? {}}
-              consoleOutput={current?.consoleOutput ?? ''}
-              callStack={current?.callStack ?? []}
-              stepExplanation={current?.explanation}
-              currentLine={current?.line}
-              highlightType={current?.highlightType}
-              stepIndex={currentStepIndex}
-              theme={theme}
-            />
-          ))}
-
-        {viewTab === 'tree' && (
-          <RecursionTreeView
-            treeNodes={current?.treeNodes ?? {}}
-            rootNodeId={current?.rootNodeId}
-            activeNodeId={current?.activeNodeId}
-            theme={theme}
-          />
-        )}
-
-        {viewTab === 'split' && (
-          <div className="flex flex-col h-full">
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <RecursionTreeView
-                treeNodes={current?.treeNodes ?? {}}
-                rootNodeId={current?.rootNodeId}
-                activeNodeId={current?.activeNodeId}
-                theme={theme}
-              />
-            </div>
+        {steps.length === 0 && compileErrors.length > 0 ? (
+          <div className={`h-full overflow-y-auto p-5 ${isLight ? 'canvas-dots-light' : 'canvas-dots-dark'}`}>
             <div
-              className={`h-[48%] min-h-0 overflow-hidden border-t ${
-                isLight ? 'border-[#E5E2DC]' : 'border-[#262B36]'
+              className={`rounded-2xl border-2 p-5 max-w-2xl mx-auto ${
+                isLight
+                  ? 'bg-rose-50 border-rose-400 text-rose-950 shadow-sm'
+                  : 'bg-rose-950/60 border-rose-500/70 text-rose-100 shadow-lg'
               }`}
             >
-              {hasVisualStructures || Object.keys(current?.inlineVars ?? {}).length > 0 ? (
+              <div className="flex items-center gap-2.5 mb-3">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                    isLight ? 'bg-rose-600 text-white' : 'bg-rose-500/30 text-rose-200 border border-rose-400'
+                  }`}
+                >
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold">
+                    Compilation Failed ({compileErrors.length} error{compileErrors.length > 1 ? 's' : ''})
+                  </h3>
+                  <p className={`text-xs ${isLight ? 'text-rose-800' : 'text-rose-200/80'}`}>
+                    Fix the compiler error{compileErrors.length > 1 ? 's' : ''} below to run and visualize your program.
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {compileErrors.map((err, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border px-3.5 py-2.5 font-mono text-xs ${
+                      isLight
+                        ? 'bg-white border-rose-300 text-rose-950'
+                        : 'bg-[#0B1222] border-rose-500/50 text-rose-100'
+                    }`}
+                  >
+                    <span className={`font-black mr-1.5 ${isLight ? 'text-rose-700' : 'text-rose-300'}`}>
+                      Line {err.line}
+                      {err.column ? `:${err.column}` : ''}:
+                    </span>
+                    <span>{err.message}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {viewTab === 'auto' &&
+              (autoShowsTree ? (
+                <RecursionTreeView
+                  treeNodes={current?.treeNodes ?? {}}
+                  rootNodeId={current?.rootNodeId}
+                  activeNodeId={current?.activeNodeId}
+                  theme={theme}
+                />
+              ) : (
                 <DataStructureView
                   dataStructures={current?.dataStructures ?? emptyDS}
                   inlineVars={current?.inlineVars ?? {}}
@@ -260,25 +272,65 @@ export const RightVisualizerPanel: React.FC<RightVisualizerPanelProps> = ({
                   stepIndex={currentStepIndex}
                   theme={theme}
                 />
-              ) : (
-                <TutorPanel
-                  steps={steps}
-                  currentStepIndex={currentStepIndex}
-                  onJumpToStep={onJumpToStep}
-                  theme={theme}
-                />
-              )}
-            </div>
-          </div>
-        )}
+              ))}
 
-        {viewTab === 'tutor' && (
-          <TutorPanel
-            steps={steps}
-            currentStepIndex={currentStepIndex}
-            onJumpToStep={onJumpToStep}
-            theme={theme}
-          />
+            {viewTab === 'tree' && (
+              <RecursionTreeView
+                treeNodes={current?.treeNodes ?? {}}
+                rootNodeId={current?.rootNodeId}
+                activeNodeId={current?.activeNodeId}
+                theme={theme}
+              />
+            )}
+
+            {viewTab === 'split' && (
+              <div className="flex flex-col h-full">
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  <RecursionTreeView
+                    treeNodes={current?.treeNodes ?? {}}
+                    rootNodeId={current?.rootNodeId}
+                    activeNodeId={current?.activeNodeId}
+                    theme={theme}
+                  />
+                </div>
+                <div
+                  className={`h-[48%] min-h-0 overflow-hidden border-t ${
+                    isLight ? 'border-[#E5E2DC]' : 'border-[#262B36]'
+                  }`}
+                >
+                  {hasVisualStructures || Object.keys(current?.inlineVars ?? {}).length > 0 ? (
+                    <DataStructureView
+                      dataStructures={current?.dataStructures ?? emptyDS}
+                      inlineVars={current?.inlineVars ?? {}}
+                      consoleOutput={current?.consoleOutput ?? ''}
+                      callStack={current?.callStack ?? []}
+                      stepExplanation={current?.explanation}
+                      currentLine={current?.line}
+                      highlightType={current?.highlightType}
+                      stepIndex={currentStepIndex}
+                      theme={theme}
+                    />
+                  ) : (
+                    <TutorPanel
+                      steps={steps}
+                      currentStepIndex={currentStepIndex}
+                      onJumpToStep={onJumpToStep}
+                      theme={theme}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
+            {viewTab === 'tutor' && (
+              <TutorPanel
+                steps={steps}
+                currentStepIndex={currentStepIndex}
+                onJumpToStep={onJumpToStep}
+                theme={theme}
+              />
+            )}
+          </>
         )}
       </div>
     </div>

@@ -165,3 +165,17 @@
   background: linear-gradient(90deg, rgba(251, 113, 133, 0.26) 0%, rgba(251, 113, 133, 0.08) 100%) !important;
   border-left: 3.5px solid #FB7185;
 }
+
+/* Real-Time Compile Error Line Highlights */
+.theme-light .cm-line-error {
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.14) 0%, rgba(254, 226, 226, 0.65) 100%) !important;
+  border-left: 4px solid #E11D48;
+  text-decoration: underline wavy #E11D48;
+  text-underline-offset: 3px;
+}
+.theme-dark .cm-line-error {
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.24) 0%, rgba(244, 63, 94, 0.09) 100%) !important;
+  border-left: 4px solid #FB7185;
+  text-decoration: underline wavy #FB7185;
+  text-underline-offset: 3px;
+}

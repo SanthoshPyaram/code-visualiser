@@ -151,6 +151,10 @@ export function App() {
   );
 
   const astPreview = useMemo(() => compileJavaSource(code), [code]);
+  const liveErrors = useMemo(
+    () => (astPreview.errors.length > 0 ? astPreview.errors : result?.errors ?? []),
+    [astPreview.errors, result]
+  );
   const usesInput = useMemo(() => detectUsesInput(code), [code]);
 
   useEffect(() => {
@@ -339,7 +343,7 @@ export function App() {
                       highlightType={currentStep?.highlightType}
                       inlineVars={currentStep?.inlineVars}
                       isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
-                      errors={result?.errors ?? []}
+                      errors={liveErrors}
                       detectedEntryMode={astPreview.detectedEntryMode}
                       theme={theme}
                       usesInput={usesInput}
@@ -364,6 +368,7 @@ export function App() {
                       setIsPlaying(false);
                       setCurrentStepIndex(idx);
                     }}
+                    compileErrors={liveErrors}
                     theme={theme}
                     runKey={runKey}
                     isExpanded={isVisualizerExpanded}

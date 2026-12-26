@@ -1342,6 +1342,43 @@ function lowerPackageAndImports(unit?: CstNode): { packageName: string; imports:
   return { packageName, imports };
 }
 
+function lookupClassInRegistry(
+  classes: Record<string, ClassIR>,
+  caller: ClassIR,
+  typeName?: string
+): ClassIR | undefined {
+  if (!typeName) return undefined;
+  const clean = typeName.replace(/<.*>$/, '').trim();
+  if (!clean) return undefined;
+  if (Object.prototype.hasOwnProperty.call(classes, clean)) return classes[clean];
+  const pkg = caller.packageName ?? '';
+  if (pkg && Object.prototype.hasOwnProperty.call(classes, `${pkg}.${clean}`)) {
+    return classes[`${pkg}.${clean}`];
+  }
+  if (Object.prototype.hasOwnProperty.call(caller.innerClasses, clean)) {
+    return caller.innerClasses[clean];
+  }
+  for (const imp of caller.imports ?? []) {
+    if (!imp.wildcard && imp.path.endsWith(`.${clean}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
+      return classes[imp.path];
+    }
+    if (!imp.wildcard && clean.includes('.')) {
+      const firstPart = clean.split('.')[0];
+      if (imp.path.endsWith(`.${firstPart}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
+        const outer = classes[imp.path];
+        const innerName = clean.slice(firstPart.length + 1);
+        if (outer && Object.prototype.hasOwnProperty.call(outer.innerClasses, innerName)) {
+          return outer.innerClasses[innerName];
+        }
+      }
+    }
+    if (imp.wildcard && Object.prototype.hasOwnProperty.call(classes, `${imp.path}.${clean}`)) {
+      return classes[`${imp.path}.${clean}`];
+    }
+  }
+  return undefined;
+}
+
 function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileError[] {
   const overrideErrors: CompileError[] = [];
   const objectBaseMethods: Array<{ name: string; paramCount: number }> = [
@@ -1349,37 +1386,6 @@ function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileE
     { name: 'equals', paramCount: 1 },
     { name: 'hashCode', paramCount: 0 },
   ];
-
-  const lookupClass = (caller: ClassIR, typeName?: string): ClassIR | undefined => {
-    if (!typeName) return undefined;
-    if (Object.prototype.hasOwnProperty.call(classes, typeName)) return classes[typeName];
-    const pkg = caller.packageName ?? '';
-    if (pkg && Object.prototype.hasOwnProperty.call(classes, `${pkg}.${typeName}`)) {
-      return classes[`${pkg}.${typeName}`];
-    }
-    if (Object.prototype.hasOwnProperty.call(caller.innerClasses, typeName)) {
-      return caller.innerClasses[typeName];
-    }
-    for (const imp of caller.imports ?? []) {
-      if (!imp.wildcard && imp.path.endsWith(`.${typeName}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
-        return classes[imp.path];
-      }
-      if (!imp.wildcard && typeName.includes('.')) {
-        const firstPart = typeName.split('.')[0];
-        if (imp.path.endsWith(`.${firstPart}`) && Object.prototype.hasOwnProperty.call(classes, imp.path)) {
-          const outer = classes[imp.path];
-          const innerName = typeName.slice(firstPart.length + 1);
-          if (outer && Object.prototype.hasOwnProperty.call(outer.innerClasses, innerName)) {
-            return outer.innerClasses[innerName];
-          }
-        }
-      }
-      if (imp.wildcard && Object.prototype.hasOwnProperty.call(classes, `${imp.path}.${typeName}`)) {
-        return classes[`${imp.path}.${typeName}`];
-      }
-    }
-    return undefined;
-  };
 
   const hasSuperMethod = (
     cls: ClassIR,
@@ -1393,7 +1399,7 @@ function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileE
     let allKnown = true;
     const checkType = (origin: ClassIR, typeName?: string): boolean => {
       if (!typeName) return false;
-      const target = lookupClass(origin, typeName);
+      const target = lookupClassInRegistry(classes, origin, typeName);
       if (!target) {
         allKnown = false;
         return false;
@@ -1445,6 +1451,705 @@ function validateOverrideAnnotations(classes: Record<string, ClassIR>): CompileE
     }
   }
   return overrideErrors;
+}
+
+const BUILTIN_NAMESPACE_ROOTS = new Set<string>([
+  'System',
+  'Math',
+  'Integer',
+  'Long',
+  'Double',
+  'Float',
+  'Short',
+  'Byte',
+  'Boolean',
+  'Character',
+  'String',
+  'Arrays',
+  'Collections',
+  'List',
+  'ArrayList',
+  'LinkedList',
+  'Stack',
+  'Queue',
+  'Deque',
+  'PriorityQueue',
+  'HashMap',
+  'Map',
+  'TreeMap',
+  'LinkedHashMap',
+  'HashSet',
+  'Set',
+  'TreeSet',
+  'LinkedHashSet',
+  'StringBuilder',
+  'StringBuffer',
+  'Scanner',
+  'BufferedReader',
+  'InputStreamReader',
+  'Comparator',
+  'Object',
+  'Class',
+  'Thread',
+  'Runtime',
+  'Objects',
+  'Optional',
+  'Exception',
+  'RuntimeException',
+  'NullPointerException',
+  'IllegalArgumentException',
+  'ArithmeticException',
+  'IndexOutOfBoundsException',
+  'ArrayIndexOutOfBoundsException',
+  'StringIndexOutOfBoundsException',
+  'java',
+  'javax',
+]);
+
+const OBJECT_BASE_METHODS: Array<{ name: string; paramCount: number }> = [
+  { name: 'toString', paramCount: 0 },
+  { name: 'equals', paramCount: 1 },
+  { name: 'hashCode', paramCount: 0 },
+  { name: 'getClass', paramCount: 0 },
+  { name: 'getMessage', paramCount: 0 },
+  { name: 'printStackTrace', paramCount: 0 },
+];
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 3;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function suggestClosestSymbol(target: string, candidates: Iterable<string>): string | undefined {
+  let best: string | undefined;
+  let bestScore = 3;
+  const tLow = target.toLowerCase();
+  for (const c of candidates) {
+    if (c === target) continue;
+    const cLow = c.toLowerCase();
+    // Prefer genuine prefix abbreviations (e.g. "m" -> "mid") over unrelated single-char substitutions ("m" -> "e")
+    if (cLow.startsWith(tLow) && c.length - target.length <= 4) {
+      const score = 0.5 + (c.length - target.length) * 0.1;
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+      continue;
+    }
+    if (target.length < 2) continue;
+    const d = editDistance(tLow, cLow);
+    if (d <= 2 && d < bestScore) {
+      bestScore = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function isPrimitiveTypeName(t: string): boolean {
+  const c = t.trim();
+  return (
+    c === 'int' ||
+    c === 'long' ||
+    c === 'short' ||
+    c === 'byte' ||
+    c === 'double' ||
+    c === 'float' ||
+    c === 'boolean' ||
+    c === 'char'
+  );
+}
+
+function isAlwaysTrueExpr(cond?: ExprIR): boolean {
+  return Boolean(cond && cond.kind === 'literal' && cond.valueType === 'boolean' && cond.raw === 'true');
+}
+
+function containsReturnOrThrow(stmt?: StmtIR): boolean {
+  if (!stmt) return false;
+  switch (stmt.kind) {
+    case 'return':
+    case 'throw':
+      return true;
+    case 'block':
+      return stmt.stmts.some(containsReturnOrThrow);
+    case 'if':
+      return containsReturnOrThrow(stmt.thenBranch) || containsReturnOrThrow(stmt.elseBranch);
+    case 'while':
+    case 'doWhile':
+    case 'for':
+    case 'forEach':
+      return containsReturnOrThrow(stmt.body);
+    case 'switch':
+      return stmt.cases.some((c) => c.stmts.some(containsReturnOrThrow));
+    case 'tryCatch':
+      return (
+        containsReturnOrThrow(stmt.tryBlock) ||
+        stmt.catches.some((c) => containsReturnOrThrow(c.block)) ||
+        containsReturnOrThrow(stmt.finallyBlock)
+      );
+    default:
+      return false;
+  }
+}
+
+function hasDefiniteReturn(stmts: StmtIR[]): boolean {
+  const checkStmt = (s?: StmtIR): boolean => {
+    if (!s) return false;
+    switch (s.kind) {
+      case 'return':
+      case 'throw':
+        return true;
+      case 'block':
+        return hasDefiniteReturn(s.stmts);
+      case 'if':
+        return Boolean(s.elseBranch) && checkStmt(s.thenBranch) && checkStmt(s.elseBranch);
+      case 'while':
+        return isAlwaysTrueExpr(s.cond) && containsReturnOrThrow(s.body);
+      case 'for':
+        return !s.cond && containsReturnOrThrow(s.body);
+      case 'doWhile':
+        return checkStmt(s.body);
+      case 'tryCatch':
+        return (
+          checkStmt(s.finallyBlock) ||
+          (checkStmt(s.tryBlock) && s.catches.every((c) => checkStmt(c.block)))
+        );
+      case 'switch':
+        return (
+          s.cases.some((c) => c.values === 'default') &&
+          s.cases.every((c) => hasDefiniteReturn(c.stmts))
+        );
+      default:
+        return false;
+    }
+  };
+  return stmts.some(checkStmt);
+}
+
+/**
+ * Performs compile-time semantic validation across all lowered classes and methods
+ * (undeclared symbols, wrong method arity, static-vs-instance misuse, return errors,
+ * duplicate local definitions, invalid break/continue, and abstract instantiation).
+ */
+function validateProgramSemantics(
+  classes: Record<string, ClassIR>,
+  detectedEntryMode: 'main' | 'standalone',
+  mainClassName?: string
+): CompileError[] {
+  const errors: CompileError[] = [];
+  const outerClassMap = new WeakMap<ClassIR, ClassIR>();
+  const anonCapturedScopes = new WeakMap<ClassIR, Set<string>>();
+  const allEnumConstants = new Set<string>();
+  const knownTypeAndPkgRoots = new Set<string>(BUILTIN_NAMESPACE_ROOTS);
+
+  const seenClasses: ClassIR[] = [];
+  const seenSet = new Set<ClassIR>();
+  for (const [key, cls] of Object.entries(classes)) {
+    knownTypeAndPkgRoots.add(cls.name);
+    if (key.includes('.')) knownTypeAndPkgRoots.add(key.split('.')[0]);
+    if (cls.packageName) knownTypeAndPkgRoots.add(cls.packageName.split('.')[0]);
+    for (const imp of cls.imports ?? []) {
+      const parts = imp.path.split('.');
+      knownTypeAndPkgRoots.add(parts[0]);
+      if (!imp.wildcard) knownTypeAndPkgRoots.add(parts[parts.length - 1]);
+    }
+    if (!seenSet.has(cls)) {
+      seenSet.add(cls);
+      seenClasses.push(cls);
+      if (cls.isEnum && cls.enumConstants) {
+        for (const ec of cls.enumConstants) allEnumConstants.add(ec);
+      }
+      for (const innerCls of Object.values(cls.innerClasses)) {
+        outerClassMap.set(innerCls, cls);
+        knownTypeAndPkgRoots.add(innerCls.name);
+      }
+    }
+  }
+
+  const collectVisibleFields = (startCls: ClassIR): Map<string, FieldIR> => {
+    const fieldMap = new Map<string, FieldIR>();
+    const visited = new Set<ClassIR>();
+    const walkType = (c: ClassIR | undefined) => {
+      if (!c || visited.has(c)) return;
+      visited.add(c);
+      for (const f of c.fields) {
+        if (!fieldMap.has(f.name)) fieldMap.set(f.name, f);
+      }
+      if (c.superClass) walkType(lookupClassInRegistry(classes, c, c.superClass));
+      for (const iface of c.interfaces) walkType(lookupClassInRegistry(classes, c, iface));
+      const outer = outerClassMap.get(c);
+      if (outer) walkType(outer);
+    };
+    walkType(startCls);
+    return fieldMap;
+  };
+
+  const collectVisibleMethods = (startCls: ClassIR): Map<string, MethodIR[]> => {
+    const methodMap = new Map<string, MethodIR[]>();
+    const visited = new Set<ClassIR>();
+    const addM = (name: string, list: MethodIR[]) => {
+      const arr = methodMap.get(name) ?? [];
+      for (const m of list) arr.push(m);
+      methodMap.set(name, arr);
+    };
+    const walkType = (c: ClassIR | undefined) => {
+      if (!c || visited.has(c)) return;
+      visited.add(c);
+      for (const [mName, mList] of Object.entries(c.methods)) {
+        addM(mName, mList);
+      }
+      if (c.superClass) walkType(lookupClassInRegistry(classes, c, c.superClass));
+      for (const iface of c.interfaces) walkType(lookupClassInRegistry(classes, c, iface));
+      const outer = outerClassMap.get(c);
+      if (outer) walkType(outer);
+    };
+    walkType(startCls);
+    // Standalone / nested classes can reach mainClass static methods in interpreter fallback
+    const mainCls = mainClassName ? classes[mainClassName] : undefined;
+    if (mainCls && detectedEntryMode === 'standalone' && !visited.has(mainCls)) {
+      for (const [mName, mList] of Object.entries(mainCls.methods)) {
+        addM(mName, mList.filter((m) => m.isStatic));
+      }
+    }
+    return methodMap;
+  };
+
+  const validateClass = (cls: ClassIR) => {
+    const visibleFields = collectVisibleFields(cls);
+    const visibleMethods = collectVisibleMethods(cls);
+    const isAnon = cls.name.startsWith('__Anon_');
+    const capturedFromEnclosing = anonCapturedScopes.get(cls);
+
+    const validateBody = (
+      stmts: StmtIR[],
+      params: ParamIR[],
+      isStaticCtx: boolean,
+      returnType: string,
+      methodName: string,
+      isConstructor: boolean
+    ) => {
+      const localScopes: Array<Set<string>> = [new Set<string>()];
+      let loopDepth = 0;
+      let switchDepth = 0;
+
+      const hasLocal = (name: string): boolean => localScopes.some((sc) => sc.has(name));
+      const allLocalNames = (): string[] => {
+        const out: string[] = [];
+        for (const sc of localScopes) {
+          for (const n of sc) out.push(n);
+        }
+        return out;
+      };
+
+      const declareLocal = (name: string, line: number) => {
+        if (hasLocal(name)) {
+          errors.push({
+            line,
+            file: cls.sourceFile,
+            message: `Compile Error: variable "${name}" is already defined in "${methodName}".`,
+          });
+          return;
+        }
+        localScopes[localScopes.length - 1].add(name);
+      };
+
+      for (const p of params) {
+        declareLocal(p.name, stmts[0]?.line ?? 1);
+      }
+
+      const checkVarName = (name: string, line: number, allowNamespaceRoot: boolean, isEnumCaseCtx: boolean) => {
+        if (hasLocal(name)) return;
+        if (capturedFromEnclosing?.has(name)) return;
+        const fld = visibleFields.get(name);
+        if (fld) {
+          if (isStaticCtx && !fld.isStatic && cls.fields.some((ownF) => ownF.name === name && !ownF.isStatic)) {
+            errors.push({
+              line,
+              file: cls.sourceFile,
+              message: `Compile Error: non-static variable "${name}" cannot be referenced from a static context.`,
+            });
+          }
+          return;
+        }
+        if (isEnumCaseCtx && allEnumConstants.has(name)) return;
+        if (allowNamespaceRoot && knownTypeAndPkgRoots.has(name)) return;
+        const suggestion = suggestClosestSymbol(name, [
+          ...allLocalNames(),
+          ...(capturedFromEnclosing ?? []),
+          ...visibleFields.keys(),
+        ]);
+        errors.push({
+          line,
+          file: cls.sourceFile,
+          message: `Compile Error: cannot find symbol — variable "${name}" in "${methodName}"${
+            suggestion ? ` (did you mean "${suggestion}"?)` : ''
+          }.`,
+        });
+      };
+
+      const checkExpr = (expr: ExprIR, isTargetOfMember = false, isEnumCaseCtx = false) => {
+        switch (expr.kind) {
+          case 'literal':
+            return;
+          case 'this':
+          case 'super':
+            if (isStaticCtx) {
+              errors.push({
+                line: expr.line,
+                file: cls.sourceFile,
+                message: `Compile Error: non-static variable "${expr.kind}" cannot be referenced from a static context.`,
+              });
+            }
+            return;
+          case 'var':
+            checkVarName(expr.name, expr.line, isTargetOfMember, isEnumCaseCtx);
+            return;
+          case 'fieldAccess':
+            checkExpr(expr.target, true, false);
+            return;
+          case 'index':
+            checkExpr(expr.target, false, false);
+            checkExpr(expr.index, false, false);
+            return;
+          case 'assign':
+            checkExpr(expr.target, false, false);
+            checkExpr(expr.value, false, false);
+            return;
+          case 'unary':
+            checkExpr(expr.operand, false, false);
+            return;
+          case 'binary':
+            checkExpr(expr.left, false, false);
+            checkExpr(expr.right, false, false);
+            return;
+          case 'ternary':
+            checkExpr(expr.cond, false, false);
+            checkExpr(expr.thenExpr, false, false);
+            checkExpr(expr.elseExpr, false, false);
+            return;
+          case 'cast':
+            checkExpr(expr.operand, false, false);
+            return;
+          case 'newArray':
+            for (const d of expr.dimExprs) checkExpr(d, false, false);
+            if (expr.initializer) checkExpr(expr.initializer, false, false);
+            return;
+          case 'arrayInit':
+            for (const el of expr.elements) checkExpr(el, false, false);
+            return;
+          case 'newObject': {
+            if (expr.outerTarget) checkExpr(expr.outerTarget, false, false);
+            for (const a of expr.args) checkExpr(a, false, false);
+            if (expr.anonBase && Object.prototype.hasOwnProperty.call(classes, expr.className)) {
+              const anonCls = classes[expr.className];
+              const cap = new Set<string>([...allLocalNames(), ...(capturedFromEnclosing ?? [])]);
+              anonCapturedScopes.set(anonCls, cap);
+              validateClass(anonCls);
+            } else if (!expr.anonBase && !BUILTIN_NAMESPACE_ROOTS.has(expr.className)) {
+              const targetCls = lookupClassInRegistry(classes, cls, expr.className);
+              if (targetCls && (targetCls.isInterface || targetCls.isAbstract)) {
+                errors.push({
+                  line: expr.line,
+                  file: cls.sourceFile,
+                  message: `Compile Error: "${targetCls.name}" is ${
+                    targetCls.isInterface ? 'an interface' : 'abstract'
+                  }; cannot be instantiated directly.`,
+                });
+              }
+            }
+            return;
+          }
+          case 'lambda': {
+            const lamScope = new Set<string>();
+            for (const p of expr.params) lamScope.add(p.name);
+            localScopes.push(lamScope);
+            try {
+              if (expr.exprBody) checkExpr(expr.exprBody, false, false);
+              if (expr.blockBody) checkBlock(expr.blockBody, false);
+            } finally {
+              localScopes.pop();
+            }
+            return;
+          }
+          case 'call': {
+            for (const a of expr.args) checkExpr(a, false, false);
+            if (expr.target) {
+              if (expr.target.kind !== 'super') {
+                checkExpr(expr.target, true, false);
+              }
+              return;
+            }
+            // Bare method call `foo(...)`
+            const isObjBase = OBJECT_BASE_METHODS.some(
+              (om) => om.name === expr.name && om.paramCount === expr.args.length
+            );
+            const overloads = visibleMethods.get(expr.name);
+            if (!overloads || overloads.length === 0) {
+              if (isObjBase) return;
+              const suggestion = suggestClosestSymbol(expr.name, visibleMethods.keys());
+              errors.push({
+                line: expr.line,
+                file: cls.sourceFile,
+                message: `Compile Error: cannot find symbol — method "${expr.name}(...)" in class "${cls.name}"${
+                  suggestion ? ` (did you mean "${suggestion}"?)` : ''
+                }.`,
+              });
+              return;
+            }
+            const arityMatches = overloads.filter((m) => {
+              const hasVarargs = m.params.length > 0 && Boolean(m.params[m.params.length - 1].isVarargs);
+              return hasVarargs ? expr.args.length >= m.params.length - 1 : expr.args.length === m.params.length;
+            });
+            if (arityMatches.length === 0) {
+              const expected = Array.from(
+                new Set(overloads.map((m) => `${m.params.length}${m.params.some((p) => p.isVarargs) ? '+' : ''}`))
+              ).join(' or ');
+              errors.push({
+                line: expr.line,
+                file: cls.sourceFile,
+                message: `Compile Error: method "${expr.name}" in class "${cls.name}" cannot be applied to ${expr.args.length} argument(s) (expected ${expected}).`,
+              });
+              return;
+            }
+            if (isStaticCtx) {
+              const anyOwnNonStatic = arityMatches.some(
+                (m) => cls.methods[expr.name]?.includes(m) && !m.isStatic
+              );
+              const anyStatic = arityMatches.some((m) => m.isStatic);
+              if (anyOwnNonStatic && !anyStatic) {
+                errors.push({
+                  line: expr.line,
+                  file: cls.sourceFile,
+                  message: `Compile Error: non-static method "${expr.name}(...)" cannot be referenced from a static context.`,
+                });
+              }
+            }
+          }
+        }
+      };
+
+      const checkStmt = (stmt: StmtIR) => {
+        switch (stmt.kind) {
+          case 'empty':
+            return;
+          case 'block':
+            localScopes.push(new Set<string>());
+            try {
+              checkBlock(stmt.stmts, false);
+            } finally {
+              localScopes.pop();
+            }
+            return;
+          case 'varDecl':
+            for (const d of stmt.declarators) {
+              if (d.init) checkExpr(d.init, false, false);
+              declareLocal(d.name, stmt.line);
+            }
+            return;
+          case 'exprStmt':
+            checkExpr(stmt.expr, false, false);
+            return;
+          case 'if':
+            checkExpr(stmt.cond, false, false);
+            checkStmt(stmt.thenBranch);
+            if (stmt.elseBranch) checkStmt(stmt.elseBranch);
+            return;
+          case 'while':
+            checkExpr(stmt.cond, false, false);
+            loopDepth++;
+            try {
+              checkStmt(stmt.body);
+            } finally {
+              loopDepth--;
+            }
+            return;
+          case 'doWhile':
+            loopDepth++;
+            try {
+              checkStmt(stmt.body);
+            } finally {
+              loopDepth--;
+            }
+            checkExpr(stmt.cond, false, false);
+            return;
+          case 'for':
+            localScopes.push(new Set<string>());
+            loopDepth++;
+            try {
+              if (stmt.initVar) {
+                for (const d of stmt.initVar.declarators) {
+                  if (d.init) checkExpr(d.init, false, false);
+                  declareLocal(d.name, stmt.line);
+                }
+              }
+              if (stmt.initExprs) for (const ie of stmt.initExprs) checkExpr(ie, false, false);
+              if (stmt.cond) checkExpr(stmt.cond, false, false);
+              if (stmt.updates) for (const u of stmt.updates) checkExpr(u, false, false);
+              checkStmt(stmt.body);
+            } finally {
+              loopDepth--;
+              localScopes.pop();
+            }
+            return;
+          case 'forEach':
+            checkExpr(stmt.iterable, false, false);
+            localScopes.push(new Set<string>([stmt.varName]));
+            loopDepth++;
+            try {
+              checkStmt(stmt.body);
+            } finally {
+              loopDepth--;
+              localScopes.pop();
+            }
+            return;
+          case 'switch':
+            checkExpr(stmt.expr, false, false);
+            switchDepth++;
+            localScopes.push(new Set<string>());
+            try {
+              for (const c of stmt.cases) {
+                if (Array.isArray(c.values)) {
+                  for (const v of c.values) checkExpr(v, false, true);
+                }
+                checkBlock(c.stmts, false);
+              }
+            } finally {
+              localScopes.pop();
+              switchDepth--;
+            }
+            return;
+          case 'tryCatch':
+            checkStmt(stmt.tryBlock);
+            for (const c of stmt.catches) {
+              localScopes.push(new Set<string>([c.varName]));
+              try {
+                checkStmt(c.block);
+              } finally {
+                localScopes.pop();
+              }
+            }
+            if (stmt.finallyBlock) checkStmt(stmt.finallyBlock);
+            return;
+          case 'throw':
+            checkExpr(stmt.expr, false, false);
+            return;
+          case 'break':
+            if (loopDepth === 0 && switchDepth === 0) {
+              errors.push({
+                line: stmt.line,
+                file: cls.sourceFile,
+                message: 'Compile Error: "break" outside switch or loop.',
+              });
+            }
+            return;
+          case 'continue':
+            if (loopDepth === 0) {
+              errors.push({
+                line: stmt.line,
+                file: cls.sourceFile,
+                message: 'Compile Error: "continue" outside of loop.',
+              });
+            }
+            return;
+          case 'return':
+            if (stmt.expr) checkExpr(stmt.expr, false, false);
+            if (methodName !== '__run') {
+              if ((isConstructor || returnType === 'void') && stmt.expr) {
+                errors.push({
+                  line: stmt.line,
+                  file: cls.sourceFile,
+                  message: `Compile Error: unexpected return value in ${isConstructor ? 'constructor' : 'void method'} "${methodName}".`,
+                });
+              } else if (!isConstructor && returnType !== 'void') {
+                if (!stmt.expr) {
+                  errors.push({
+                    line: stmt.line,
+                    file: cls.sourceFile,
+                    message: `Compile Error: missing return value in method "${methodName}" (must return "${returnType}").`,
+                  });
+                } else if (
+                  stmt.expr.kind === 'literal' &&
+                  stmt.expr.valueType === 'null' &&
+                  isPrimitiveTypeName(returnType)
+                ) {
+                  errors.push({
+                    line: stmt.line,
+                    file: cls.sourceFile,
+                    message: `Compile Error: incompatible types: <nulltype> cannot be converted to "${returnType}".`,
+                  });
+                }
+              }
+            }
+            return;
+        }
+      };
+
+      const checkBlock = (blockStmts: StmtIR[], pushScope: boolean) => {
+        if (pushScope) localScopes.push(new Set<string>());
+        try {
+          for (const st of blockStmts) checkStmt(st);
+        } finally {
+          if (pushScope) localScopes.pop();
+        }
+      };
+
+      checkBlock(stmts, false);
+
+      if (!isConstructor && returnType !== 'void' && methodName !== '__run' && !hasDefiniteReturn(stmts)) {
+        errors.push({
+          line: stmts[stmts.length - 1]?.line ?? 1,
+          file: cls.sourceFile,
+          message: `Compile Error: missing return statement in method "${methodName}" (must return "${returnType}").`,
+        });
+      }
+    };
+
+    for (const f of cls.fields) {
+      if (f.initializer) {
+        validateBody([{ kind: 'exprStmt', expr: f.initializer, line: f.line }], [], f.isStatic, 'void', '__run', false);
+      }
+    }
+    for (const ctor of cls.constructors) {
+      const expStmts: StmtIR[] = ctor.explicitCall
+        ? ctor.explicitCall.args.map((a) => ({ kind: 'exprStmt', expr: a, line: ctor.explicitCall!.line }))
+        : [];
+      validateBody([...expStmts, ...ctor.body], ctor.params, false, 'void', cls.name, true);
+    }
+    for (const mList of Object.values(cls.methods)) {
+      for (const m of mList) {
+        if (m.isAbstract) continue;
+        validateBody(m.body, m.params, m.isStatic, m.returnType, m.name, false);
+      }
+    }
+    if (!isAnon) {
+      for (const innerCls of Object.values(cls.innerClasses)) {
+        validateClass(innerCls);
+      }
+    }
+  };
+
+  for (const cls of seenClasses) {
+    if (!cls.name.startsWith('__Anon_')) {
+      validateClass(cls);
+    }
+  }
+
+  return errors;
 }
 
 export function detectUsesInput(source: string): boolean {
@@ -1607,6 +2312,7 @@ export function compileJavaSource(source: string): ProgramIR {
   }
 
   const overrideErrors = validateOverrideAnnotations(classes);
+  const semanticErrors = validateProgramSemantics(classes, detectedEntryMode, mainClassName);
 
   return {
     classes,
@@ -1614,7 +2320,7 @@ export function compileJavaSource(source: string): ProgramIR {
     detectedEntryMode,
     standaloneSignature,
     isProjectMode: false,
-    errors: overrideErrors,
+    errors: [...overrideErrors, ...semanticErrors],
   };
 }
 
@@ -1745,6 +2451,8 @@ export function compileJavaProject(
       }
     }
   }
+
+  errors.push(...validateProgramSemantics(classes, 'main', mainClassName));
 
   if (!mainClassName && errors.length === 0) {
     errors.push({
