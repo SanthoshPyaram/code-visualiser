@@ -106,10 +106,28 @@ export async function loadDirHandleFromIdb(key: string): Promise<DirHandle | nul
 }
 
 export function suggestJavaFileName(code: string, fallback = 'MySolution.java'): string {
-  const pubMatch = code.match(/\bpublic\s+class\s+([A-Za-z_][A-Za-z0-9_]*)/);
+  const stripped = code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  const pubMatch = stripped.match(/\bpublic\s+(?:class|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/);
   if (pubMatch?.[1]) return `${pubMatch[1]}.java`;
-  const clsMatch = code.match(/\bclass\s+([A-Za-z_][A-Za-z0-9_]*)/);
-  if (clsMatch?.[1]) return `${clsMatch[1]}.java`;
+
+  // If multiple non-public classes exist (e.g. `class Node {} class BS { public static void main... }`), prefer the class with main()
+  const typeMatches = Array.from(
+    stripped.matchAll(/\b(?:class|interface|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/g)
+  );
+  if (typeMatches.length > 1) {
+    const mainIdx = stripped.search(/\bstatic\s+void\s+main\s*\(/);
+    if (mainIdx !== -1) {
+      let owner: string | undefined;
+      for (const m of typeMatches) {
+        if ((m.index ?? 0) < mainIdx) owner = m[1];
+      }
+      if (owner) return `${owner}.java`;
+    }
+  }
+
+  if (typeMatches[0]?.[1]) return `${typeMatches[0][1]}.java`;
   return fallback;
 }
 

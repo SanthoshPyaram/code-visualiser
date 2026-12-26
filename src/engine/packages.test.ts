@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PACKAGE_PRESETS } from '../data/packagePresets';
 import { executeJavaProject } from './javaInterpreter';
 import {
+  normalizeJavaFileName,
   savePackageProjectToChosenFolder,
+  suggestJavaFileName,
   type DirHandle,
 } from '../utils/fileSystemVault';
 
@@ -319,5 +321,16 @@ public class Main {
     const last = res.steps[res.steps.length - 1];
     expect(last.dataStructures.linkedLists.length).toBeGreaterThan(0);
     expect(last.dataStructures.linkedLists[0].nodes.map((n) => n.val)).toEqual(['10', '20']);
+  });
+
+  it('automatically derives Java filename from public/main/first class name while supporting custom edits', () => {
+    expect(
+      suggestJavaFileName('// class CommentedOut {}\nclass Helper {}\npublic class BinarySearch { public static void main(String[] a) {} }')
+    ).toBe('BinarySearch.java');
+    expect(
+      suggestJavaFileName('class Node { int x; }\nclass BS { public static void main(String[] a) {} }')
+    ).toBe('BS.java');
+    expect(suggestJavaFileName('interface GraphOps { void bfs(); }')).toBe('GraphOps.java');
+    expect(normalizeJavaFileName('CustomName', 'BS.java')).toBe('CustomName.java');
   });
 });

@@ -81,14 +81,33 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   const [runKey, setRunKey] = useState<number>(1);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
-  const [fileName, setFileName] = useState<string>('Main.java');
+  const astPreview = useMemo(() => compileJavaSource(ownCode), [ownCode]);
+  const detectedFileName = useMemo(() => {
+    const suggested = suggestJavaFileName(ownCode, '');
+    if (suggested) return suggested;
+    if (astPreview.mainClassName && !astPreview.mainClassName.startsWith('__Anon_')) {
+      return `${astPreview.mainClassName}.java`;
+    }
+    return 'Main.java';
+  }, [ownCode, astPreview.mainClassName]);
+
+  const [fileName, setFileName] = useState<string>(() => suggestJavaFileName(ownCode, 'Main.java'));
+  const [isCustomFileName, setIsCustomFileName] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
+  // Automatically track the Java class name as the filename unless the user manually customizes it
+  useEffect(() => {
+    if (!isCustomFileName) {
+      setFileName(detectedFileName);
+    }
+  }, [detectedFileName, isCustomFileName]);
+
   const handleSaveToFolder = async () => {
-    const targetName = fileName.trim() || suggestJavaFileName(ownCode);
+    const targetName = fileName.trim() || detectedFileName;
     const res = await onSaveCodeToFolder(ownCode, targetName);
     if (res.ok) {
       setFileName(res.fileName);
+      setIsCustomFileName(res.fileName !== detectedFileName);
       setSaveToast(
         res.mode === 'folder' && res.folderName
           ? `Saved ${res.fileName} into "${res.folderName}/"`
@@ -97,8 +116,6 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
       window.setTimeout(() => setSaveToast(null), 3500);
     }
   };
-
-  const astPreview = useMemo(() => compileJavaSource(ownCode), [ownCode]);
 
   const effectiveCall = useMemo(() => {
     if (astPreview.detectedEntryMode === 'standalone' && astPreview.standaloneSignature) {
@@ -294,6 +311,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   onClick={() => {
                     setIsPlaying(false);
                     onOwnCodeChange('');
+                    setIsCustomFileName(false);
                     setFastResult(null);
                     setVisualResult(null);
                   }}
@@ -407,14 +425,40 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 <input
                   type="text"
                   value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  placeholder="MySolution.java"
-                  className={`w-32 px-2 py-1 rounded-md border font-mono text-xs ${
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setFileName(nextVal);
+                    setIsCustomFileName(nextVal.trim().length > 0 && nextVal.trim() !== detectedFileName);
+                  }}
+                  placeholder={detectedFileName}
+                  title={
+                    isCustomFileName
+                      ? `Custom file name (auto-detected: ${detectedFileName})`
+                      : `Auto-named from class (${detectedFileName}) — edit anytime before saving`
+                  }
+                  className={`w-36 px-2.5 py-1 rounded-md border font-mono text-xs focus:outline-none ${
                     isLight
-                      ? 'bg-white border-[#DCE5F5] text-slate-900'
-                      : 'bg-[#070B14] border-[#293A5C] text-slate-100'
+                      ? 'bg-white border-[#DCE5F5] text-slate-900 focus:border-blue-500'
+                      : 'bg-[#070B14] border-[#293A5C] text-slate-100 focus:border-sky-400'
                   }`}
                 />
+                {isCustomFileName && fileName.trim() !== detectedFileName && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomFileName(false);
+                      setFileName(detectedFileName);
+                    }}
+                    className={`px-1.5 py-1 rounded border text-[10px] font-mono font-semibold cursor-pointer ${
+                      isLight
+                        ? 'bg-white border-[#DCE5F5] text-blue-700 hover:bg-blue-50'
+                        : 'bg-[#131E36] border-[#293A5C] text-sky-300 hover:bg-[#1B2B4B]'
+                    }`}
+                    title={`Reset back to class name (${detectedFileName})`}
+                  >
+                    Auto
+                  </button>
+                )}
 
                 <button
                   onClick={() => void handleSaveToFolder()}
