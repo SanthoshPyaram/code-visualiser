@@ -278,11 +278,12 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
     return base;
   }, [isLight]);
 
+  // Only surface file errors after compilation/running (`Run Packages Project`), never while typing
   const activeFileErrors = useMemo(() => {
-    const all = liveCompiled.errors.length > 0 ? liveCompiled.errors : (runResult?.errors ?? []);
+    const all = runResult?.errors ?? [];
     if (!activeFile) return all;
     return all.filter((e) => !e.file || e.file === activeFile.path);
-  }, [liveCompiled.errors, runResult, activeFile]);
+  }, [runResult, activeFile]);
 
   useEffect(() => {
     const view = editorViewRef.current;
@@ -293,7 +294,7 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
         theme: isLight ? 'light' : 'dark',
       }),
     });
-  }, [activeFileErrors, isLight, activeFile?.path, activeFile?.code]);
+  }, [activeFileErrors, isLight, activeFile?.path]);
 
   const activePreset = useMemo(
     () => PACKAGE_PRESETS.find((p) => p.id === activePresetId),
@@ -873,9 +874,9 @@ export const PackagesLabPage: React.FC<PackagesLabPageProps> = ({
                   </code>
                 </span>
               </div>
-              {liveCompiled.errors.some((e) => e.file === activeFile.path) && (
+              {activeFileErrors.length > 0 && (
                 <span className="text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3" /> Package check issue
+                  <AlertCircle className="w-3 h-3" /> {activeFileErrors.length} error{activeFileErrors.length > 1 ? 's' : ''}
                 </span>
               )}
             </div>

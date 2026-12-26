@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import {
   BookMarked,
   Bot,
@@ -19,6 +20,14 @@ import type { ThemeMode } from './CodeEditorPanel';
 
 export type WorkspaceKind = 'visualizer' | 'placement';
 export type ActivePage = 'studio' | 'own-code' | 'packages' | 'library' | 'chatbot';
+export type ThemePalette = 'cobalt' | 'emerald' | 'violet' | 'amber';
+
+const PALETTE_SWATCHES: Array<{ id: ThemePalette; label: string; swatch: string }> = [
+  { id: 'cobalt', label: 'Cobalt Indigo', swatch: '#2563EB' },
+  { id: 'emerald', label: 'Emerald Mint', swatch: '#059669' },
+  { id: 'violet', label: 'Royal Violet', swatch: '#7C3AED' },
+  { id: 'amber', label: 'Amber Rose', swatch: '#D97706' },
+];
 
 interface TopBarProps {
   workspace: WorkspaceKind;
@@ -38,10 +47,16 @@ interface TopBarProps {
   standaloneSignature?: StandaloneSignature;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  palette: ThemePalette;
+  onPaletteChange: (p: ThemePalette) => void;
 }
 
 const JavaLensLogo: React.FC = () => (
-  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-xs shrink-0">
+  <motion.div
+    whileHover={{ rotate: 6, scale: 1.06 }}
+    transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+    className="w-8 h-8 rounded-xl jl-cta-btn flex items-center justify-center shrink-0"
+  >
     <svg
       viewBox="0 0 24 24"
       className="w-4.5 h-4.5 text-white"
@@ -57,7 +72,7 @@ const JavaLensLogo: React.FC = () => (
       <circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none" />
       <path d="M10.2 8H13.8M8 10.2V13.8M16 10.2V13.8M10.2 16H13.8" />
     </svg>
-  </div>
+  </motion.div>
 );
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -78,15 +93,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   standaloneSignature,
   theme,
   onToggleTheme,
+  palette,
+  onPaletteChange,
 }) => {
   const isLight = theme === 'light';
 
   return (
     <header
-      className={`border-b px-4 py-2 flex flex-col gap-2 shrink-0 ${
+      className={`border-b px-4 py-2 flex flex-col gap-2 shrink-0 backdrop-blur-md transition-colors ${
         isLight
-          ? 'bg-white border-[#DCE5F5] shadow-xs'
-          : 'bg-[#0F172A] border-[#1E2B45]'
+          ? 'bg-white/90 border-[#B8C7E2] shadow-xs'
+          : 'bg-[#0C1427]/90 border-[#24365B]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -117,34 +134,52 @@ export const TopBar: React.FC<TopBarProps> = ({
           {/* Primary Workspace Switcher */}
           <div
             className={`flex items-center p-0.5 rounded-xl border ${
-              isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
+              isLight ? 'bg-[#ECF2FC] border-[#B8C7E2]' : 'bg-[#070B14] border-[#25375C]'
             }`}
           >
             <button
               onClick={() => onWorkspaceChange('visualizer')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 workspace === 'visualizer'
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'text-white'
                   : isLight
-                  ? 'text-slate-700 hover:bg-white'
+                  ? 'text-slate-700 hover:text-slate-950'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Code2 className="w-3.5 h-3.5" />
-              Visual Studio
+              {workspace === 'visualizer' && (
+                <motion.span
+                  layoutId="workspace-active-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg jl-cta-btn"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Code2 className="w-3.5 h-3.5" />
+                Visual Studio
+              </span>
             </button>
             <button
               onClick={() => onWorkspaceChange('placement')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 workspace === 'placement'
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'text-white'
                   : isLight
-                  ? 'text-slate-700 hover:bg-white'
+                  ? 'text-slate-700 hover:text-slate-950'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <CalendarCheck2 className="w-3.5 h-3.5" />
-              100-Day Placement
+              {workspace === 'placement' && (
+                <motion.span
+                  layoutId="workspace-active-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 shadow-sm"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <CalendarCheck2 className="w-3.5 h-3.5" />
+                100-Day Placement
+              </span>
             </button>
           </div>
 
@@ -152,98 +187,95 @@ export const TopBar: React.FC<TopBarProps> = ({
           {workspace === 'visualizer' && (
             <nav
               className={`flex flex-wrap items-center p-0.5 rounded-xl border ${
-                isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
+                isLight ? 'bg-[#ECF2FC] border-[#B8C7E2]' : 'bg-[#070B14] border-[#25375C]'
               }`}
             >
-              <button
-                onClick={() => onPageChange('studio')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activePage === 'studio'
-                    ? isLight
-                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
-                      : 'bg-[#131E36] text-amber-300 border border-[#293A5C]'
-                    : isLight
-                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                <Code2 className="w-3.5 h-3.5 text-amber-500" />
-                Studio
-              </button>
-
-              <button
-                onClick={() => onPageChange('own-code')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activePage === 'own-code'
-                    ? isLight
-                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
-                      : 'bg-[#131E36] text-sky-300 border border-[#293A5C]'
-                    : isLight
-                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                <Terminal className="w-3.5 h-3.5 text-sky-500" />
-                Own Code
-              </button>
-
-              <button
-                onClick={() => onPageChange('packages')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activePage === 'packages'
-                    ? isLight
-                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
-                      : 'bg-[#131E36] text-violet-300 border border-[#293A5C]'
-                    : isLight
-                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                <Package className="w-3.5 h-3.5 text-violet-500" />
-                Packages IDE
-              </button>
-
-              <button
-                onClick={() => onPageChange('library')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activePage === 'library'
-                    ? isLight
-                      ? 'bg-white text-blue-700 shadow-xs border border-[#DCE5F5]'
-                      : 'bg-[#131E36] text-emerald-300 border border-[#293A5C]'
-                    : isLight
-                    ? 'text-slate-600 hover:text-slate-900 border border-transparent'
-                    : 'text-slate-400 hover:text-white border border-transparent'
-                }`}
-              >
-                <BookMarked className="w-3.5 h-3.5 text-emerald-500" />
-                {totalProblems}+ Problems
-              </button>
-
-              <button
-                onClick={() => onPageChange('chatbot')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  activePage === 'chatbot'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : isLight
-                    ? 'text-blue-700 hover:bg-blue-50 border border-transparent'
-                    : 'text-sky-300 hover:bg-[#131E36] border border-transparent'
-                }`}
-              >
-                <Bot className="w-3.5 h-3.5" />
-                Tutor
-              </button>
+              {(
+                [
+                  { id: 'studio', label: 'Studio', icon: Code2, iconCls: 'text-amber-500' },
+                  { id: 'own-code', label: 'Own Code', icon: Terminal, iconCls: 'text-sky-500' },
+                  { id: 'packages', label: 'Packages IDE', icon: Package, iconCls: 'text-violet-500' },
+                  { id: 'library', label: `${totalProblems}+ Problems`, icon: BookMarked, iconCls: 'text-emerald-500' },
+                  { id: 'chatbot', label: 'Tutor', icon: Bot, iconCls: activePage === 'chatbot' ? 'text-white' : 'text-blue-500' },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const isActive = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => onPageChange(item.id)}
+                    className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      isActive
+                        ? item.id === 'chatbot'
+                          ? 'text-white'
+                          : isLight
+                          ? 'text-slate-950 font-bold'
+                          : 'text-white font-bold'
+                        : isLight
+                        ? 'text-slate-600 hover:text-slate-950'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="topbar-subnav-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className={`absolute inset-0 rounded-lg ${
+                          item.id === 'chatbot'
+                            ? 'jl-cta-btn'
+                            : isLight
+                            ? 'bg-white border border-[#B8C7E2] shadow-xs'
+                            : 'bg-[#162340] border border-[#324A77] shadow-sm'
+                        }`}
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      <Icon className={`w-3.5 h-3.5 ${item.iconCls}`} />
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
             </nav>
           )}
         </div>
 
         {/* Right Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Curated Accent Palette Picker */}
+          <div
+            className={`flex items-center gap-1 px-2 py-1 rounded-xl border ${
+              isLight ? 'bg-[#ECF2FC] border-[#B8C7E2]' : 'bg-[#070B14] border-[#25375C]'
+            }`}
+            title="Select accent theme"
+          >
+            {PALETTE_SWATCHES.map((sw) => {
+              const selected = palette === sw.id;
+              return (
+                <button
+                  key={sw.id}
+                  type="button"
+                  onClick={() => onPaletteChange(sw.id)}
+                  title={sw.label}
+                  aria-label={`Theme ${sw.label}`}
+                  className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${
+                    selected
+                      ? 'scale-115 ring-2 ring-offset-1 ring-slate-900 dark:ring-white'
+                      : 'opacity-70 hover:opacity-100 hover:scale-110'
+                  }`}
+                  style={{ backgroundColor: sw.swatch }}
+                />
+              );
+            })}
+          </div>
+
           <button
             onClick={onToggleTheme}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
               isLight
-                ? 'bg-[#F4F7FE] hover:bg-blue-50 border-[#DCE5F5] text-slate-700'
-                : 'bg-[#131E36] hover:bg-[#1B2B4B] border-[#293A5C] text-slate-200'
+                ? 'bg-[#ECF2FC] hover:bg-blue-100 border-[#B8C7E2] text-slate-800'
+                : 'bg-[#131E36] hover:bg-[#1B2B4B] border-[#2B406B] text-slate-100'
             }`}
             title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
           >
@@ -255,7 +287,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <>
               <div
                 className={`flex items-center p-0.5 rounded-lg border ${
-                  isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
+                  isLight ? 'bg-[#ECF2FC] border-[#B8C7E2]' : 'bg-[#070B14] border-[#25375C]'
                 }`}
               >
                 <button
@@ -288,7 +320,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
               <div
                 className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs ${
-                  isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#070B14] border-[#1E2B45]'
+                  isLight ? 'bg-[#ECF2FC] border-[#B8C7E2]' : 'bg-[#070B14] border-[#25375C]'
                 }`}
               >
                 <ShieldAlert className={`w-3.5 h-3.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
@@ -307,7 +339,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
               <button
                 onClick={onCompileAndRun}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl jl-cta-btn text-white font-bold text-xs cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 {mode === 'visual' ? 'Compile & Visualize' : 'Compile & Run'}

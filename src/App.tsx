@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { PROBLEMS_DATABASE } from './data/problemsDatabase';
 import { buildDefaultArgForType, compileJavaSource, detectUsesInput } from './engine/javaAst';
 import { executeJavaProgram } from './engine/javaInterpreter';
 import type { CompileRunResult, ExecutionMode, RecursionProblem } from './types/visualizer';
-import { TopBar, type ActivePage, type WorkspaceKind } from './components/TopBar';
+import { TopBar, type ActivePage, type ThemePalette, type WorkspaceKind } from './components/TopBar';
 import { CodeEditorPanel, type ThemeMode } from './components/CodeEditorPanel';
 import { RightVisualizerPanel } from './components/RightVisualizerPanel';
 import { BottomControlBar } from './components/BottomControlBar';
@@ -38,9 +39,21 @@ const DEFAULT_OWN_CODE = `public class Main {
 
 const OWN_CODE_STORAGE_KEY = 'jl_own_code_v1';
 const OWN_STDIN_STORAGE_KEY = 'jl_own_stdin_v1';
+const PALETTE_STORAGE_KEY = 'jl_theme_palette_v1';
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [palette, setPalette] = useState<ThemePalette>(() => {
+    try {
+      const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
+      if (saved === 'cobalt' || saved === 'emerald' || saved === 'violet' || saved === 'amber') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'cobalt';
+  });
   const [workspace, setWorkspace] = useState<WorkspaceKind>('visualizer');
   const [activePage, setActivePage] = useState<ActivePage>('studio');
   const [previousPage, setPreviousPage] = useState<ActivePage>('studio');
@@ -84,10 +97,11 @@ export function App() {
     try {
       localStorage.setItem(OWN_CODE_STORAGE_KEY, ownCode);
       localStorage.setItem(OWN_STDIN_STORAGE_KEY, ownStdin);
+      localStorage.setItem(PALETTE_STORAGE_KEY, palette);
     } catch {
       // ignore storage quota
     }
-  }, [ownCode, ownStdin]);
+  }, [ownCode, ownStdin, palette]);
 
   useEffect(() => {
     void loadDirHandleFromIdb('own-java-code-folder').then((saved) => {
@@ -151,10 +165,8 @@ export function App() {
   );
 
   const astPreview = useMemo(() => compileJavaSource(code), [code]);
-  const liveErrors = useMemo(
-    () => (astPreview.errors.length > 0 ? astPreview.errors : result?.errors ?? []),
-    [astPreview.errors, result]
-  );
+  // Show errors strictly after compilation (before running), never while editing
+  const compiledErrors = result?.errors ?? [];
   const usesInput = useMemo(() => detectUsesInput(code), [code]);
 
   useEffect(() => {
@@ -298,10 +310,11 @@ export function App() {
 
   return (
     <div
-      className={`h-screen w-screen flex flex-col overflow-hidden ${
+      data-accent={palette}
+      className={`h-screen w-screen flex flex-col overflow-hidden transition-colors duration-200 ${
         isLight
-          ? 'theme-light bg-[#EFF4FF] text-[#0F172A]'
-          : 'theme-dark bg-[#070B14] text-[#F1F5F9]'
+          ? 'theme-light app-shell-light text-[#0F172A]'
+          : 'theme-dark app-shell-dark text-[#F1F5F9]'
       }`}
     >
       {/* Top Navigation & Workspace Switcher */}
@@ -326,150 +339,170 @@ export function App() {
         standaloneSignature={astPreview.standaloneSignature}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        palette={palette}
+        onPaletteChange={setPalette}
       />
 
       {/* ==================== WORKSPACE A: VISUAL STUDIO ==================== */}
-      {workspace === 'visualizer' && (
-        <>
-          {activePage === 'studio' && (
-            <>
-              <main className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
-                {!isVisualizerExpanded && (
-                  <section className="lg:col-span-5 min-h-0 h-full">
-                    <CodeEditorPanel
-                      code={code}
-                      onChange={handleCodeChange}
-                      activeLine={currentStep?.line}
-                      highlightType={currentStep?.highlightType}
-                      inlineVars={currentStep?.inlineVars}
-                      isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
-                      errors={liveErrors}
-                      detectedEntryMode={astPreview.detectedEntryMode}
+      <AnimatePresence mode="wait">
+        {workspace === 'visualizer' && (
+          <motion.div
+            key={`vis-${activePage}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            {activePage === 'studio' && (
+              <>
+                <main className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+                  {!isVisualizerExpanded && (
+                    <section className="lg:col-span-5 min-h-0 h-full">
+                      <CodeEditorPanel
+                        code={code}
+                        onChange={handleCodeChange}
+                        activeLine={currentStep?.line}
+                        highlightType={currentStep?.highlightType}
+                        inlineVars={currentStep?.inlineVars}
+                        isPausedWaiting={currentStep?.highlightType === 'recursive-call'}
+                        errors={compiledErrors}
+                        detectedEntryMode={astPreview.detectedEntryMode}
+                        theme={theme}
+                        usesInput={usesInput}
+                        stdinInput={stdinInput}
+                        onStdinChange={setStdinInput}
+                        saveFolderName={ownCodeDir?.name}
+                        onChooseSaveFolder={handleChooseOwnCodeFolder}
+                        onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+                      />
+                    </section>
+                  )}
+
+                  <section
+                    className={`${
+                      isVisualizerExpanded ? 'lg:col-span-12' : 'lg:col-span-7'
+                    } min-h-0 h-full`}
+                  >
+                    <RightVisualizerPanel
+                      steps={steps}
+                      currentStepIndex={currentStepIndex}
+                      onJumpToStep={(idx) => {
+                        setIsPlaying(false);
+                        setCurrentStepIndex(idx);
+                      }}
+                      compileErrors={compiledErrors}
                       theme={theme}
-                      usesInput={usesInput}
-                      stdinInput={stdinInput}
-                      onStdinChange={setStdinInput}
-                      saveFolderName={ownCodeDir?.name}
-                      onChooseSaveFolder={handleChooseOwnCodeFolder}
-                      onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+                      runKey={runKey}
+                      isExpanded={isVisualizerExpanded}
+                      onToggleExpand={() => setIsVisualizerExpanded((e) => !e)}
                     />
                   </section>
-                )}
+                </main>
 
-                <section
-                  className={`${
-                    isVisualizerExpanded ? 'lg:col-span-12' : 'lg:col-span-7'
-                  } min-h-0 h-full`}
-                >
-                  <RightVisualizerPanel
-                    steps={steps}
+                <footer className="px-3 pb-3 shrink-0">
+                  <BottomControlBar
+                    mode={mode}
+                    result={result}
                     currentStepIndex={currentStepIndex}
-                    onJumpToStep={(idx) => {
+                    isPlaying={isPlaying}
+                    speed={speed}
+                    onCompileAndRun={handleCompileAndRun}
+                    onStepBack={() => {
+                      setIsPlaying(false);
+                      setCurrentStepIndex((i) => Math.max(0, i - 1));
+                    }}
+                    onStepForward={() => {
+                      setIsPlaying(false);
+                      setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
+                    }}
+                    onTogglePlay={() => setIsPlaying((p) => !p)}
+                    onReset={() => {
+                      setIsPlaying(false);
+                      setCurrentStepIndex(0);
+                    }}
+                    onScrub={(idx) => {
                       setIsPlaying(false);
                       setCurrentStepIndex(idx);
                     }}
-                    compileErrors={liveErrors}
+                    onSpeedChange={setSpeed}
                     theme={theme}
-                    runKey={runKey}
-                    isExpanded={isVisualizerExpanded}
-                    onToggleExpand={() => setIsVisualizerExpanded((e) => !e)}
                   />
-                </section>
-              </main>
+                </footer>
+              </>
+            )}
 
-              <footer className="px-3 pb-3 shrink-0">
-                <BottomControlBar
-                  mode={mode}
-                  result={result}
-                  currentStepIndex={currentStepIndex}
-                  isPlaying={isPlaying}
-                  speed={speed}
-                  onCompileAndRun={handleCompileAndRun}
-                  onStepBack={() => {
-                    setIsPlaying(false);
-                    setCurrentStepIndex((i) => Math.max(0, i - 1));
-                  }}
-                  onStepForward={() => {
-                    setIsPlaying(false);
-                    setCurrentStepIndex((i) => Math.min(steps.length - 1, i + 1));
-                  }}
-                  onTogglePlay={() => setIsPlaying((p) => !p)}
-                  onReset={() => {
-                    setIsPlaying(false);
-                    setCurrentStepIndex(0);
-                  }}
-                  onScrub={(idx) => {
-                    setIsPlaying(false);
-                    setCurrentStepIndex(idx);
-                  }}
-                  onSpeedChange={setSpeed}
-                  theme={theme}
-                />
-              </footer>
-            </>
-          )}
+            {activePage === 'own-code' && (
+              <OwnCodeCompilerPage
+                theme={theme}
+                maxDepth={maxDepth}
+                ownCode={ownCode}
+                onOwnCodeChange={setOwnCode}
+                ownStdin={ownStdin}
+                onOwnStdinChange={setOwnStdin}
+                ownStandaloneCall={ownStandaloneCall}
+                onOwnStandaloneCallChange={setOwnStandaloneCall}
+                speed={speed}
+                onSpeedChange={setSpeed}
+                onBack={() => setActivePage('studio')}
+                saveFolderName={ownCodeDir?.name}
+                onChooseSaveFolder={handleChooseOwnCodeFolder}
+                onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+              />
+            )}
 
-          {activePage === 'own-code' && (
-            <OwnCodeCompilerPage
+            {activePage === 'packages' && (
+              <PackagesLabPage
+                theme={theme}
+                maxDepth={maxDepth}
+                onBack={() => setActivePage('studio')}
+                saveFolderName={ownCodeDir?.name}
+                onChooseSaveFolder={handleChooseOwnCodeFolder}
+                onSaveSinglePackageFile={handleSaveSinglePackageFile}
+                onSavePackageProject={handleSavePackageProject}
+              />
+            )}
+
+            {activePage === 'library' && (
+              <ProblemLibraryPage
+                onSelectProblem={handleSelectProblem}
+                onBack={() => setActivePage('studio')}
+                activeProblemId={activeProblem?.id}
+                theme={theme}
+              />
+            )}
+
+            {activePage === 'chatbot' && (
+              <RecursionChatbotPage
+                onBack={() => setActivePage(previousPage !== 'chatbot' ? previousPage : 'studio')}
+                onClose={() => setActivePage('studio')}
+                code={code}
+                result={result}
+                currentStep={currentStep}
+                onSelectProblem={handleSelectProblem}
+                theme={theme}
+              />
+            )}
+          </motion.div>
+        )}
+
+        {/* ==================== WORKSPACE B: 100-DAY PLACEMENT ==================== */}
+        {workspace === 'placement' && (
+          <motion.div
+            key="placement"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <PlacementStudio
               theme={theme}
-              maxDepth={maxDepth}
-              ownCode={ownCode}
-              onOwnCodeChange={setOwnCode}
-              ownStdin={ownStdin}
-              onOwnStdinChange={setOwnStdin}
-              ownStandaloneCall={ownStandaloneCall}
-              onOwnStandaloneCallChange={setOwnStandaloneCall}
-              speed={speed}
-              onSpeedChange={setSpeed}
-              onBack={() => setActivePage('studio')}
-              saveFolderName={ownCodeDir?.name}
-              onChooseSaveFolder={handleChooseOwnCodeFolder}
-              onSaveCodeToFolder={handleSaveCodeToChosenFolder}
+              onSendCodeToVisualizer={handleSendFromPlacementToVisualizer}
             />
-          )}
-
-          {activePage === 'packages' && (
-            <PackagesLabPage
-              theme={theme}
-              maxDepth={maxDepth}
-              onBack={() => setActivePage('studio')}
-              saveFolderName={ownCodeDir?.name}
-              onChooseSaveFolder={handleChooseOwnCodeFolder}
-              onSaveSinglePackageFile={handleSaveSinglePackageFile}
-              onSavePackageProject={handleSavePackageProject}
-            />
-          )}
-
-          {activePage === 'library' && (
-            <ProblemLibraryPage
-              onSelectProblem={handleSelectProblem}
-              onBack={() => setActivePage('studio')}
-              activeProblemId={activeProblem?.id}
-              theme={theme}
-            />
-          )}
-
-          {activePage === 'chatbot' && (
-            <RecursionChatbotPage
-              onBack={() => setActivePage(previousPage !== 'chatbot' ? previousPage : 'studio')}
-              onClose={() => setActivePage('studio')}
-              code={code}
-              result={result}
-              currentStep={currentStep}
-              onSelectProblem={handleSelectProblem}
-              theme={theme}
-            />
-          )}
-        </>
-      )}
-
-      {/* ==================== WORKSPACE B: 100-DAY PLACEMENT ==================== */}
-      {workspace === 'placement' && (
-        <PlacementStudio
-          theme={theme}
-          onSendCodeToVisualizer={handleSendFromPlacementToVisualizer}
-        />
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

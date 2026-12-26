@@ -15,6 +15,78 @@
   }
 }
 
+/* ==================== MULTI-PALETTE THEME & GLASS SYSTEM ==================== */
+
+:root {
+  --jl-accent: #2563EB;
+  --jl-accent-2: #4F46E5;
+  --jl-accent-glow: rgba(37, 99, 235, 0.32);
+  --jl-mesh-1: rgba(37, 99, 235, 0.09);
+  --jl-mesh-2: rgba(16, 185, 129, 0.08);
+}
+
+[data-accent='cobalt'] {
+  --jl-accent: #2563EB;
+  --jl-accent-2: #4F46E5;
+  --jl-accent-glow: rgba(37, 99, 235, 0.34);
+  --jl-mesh-1: rgba(37, 99, 235, 0.1);
+  --jl-mesh-2: rgba(14, 165, 233, 0.09);
+}
+
+[data-accent='emerald'] {
+  --jl-accent: #059669;
+  --jl-accent-2: #0D9488;
+  --jl-accent-glow: rgba(5, 150, 105, 0.34);
+  --jl-mesh-1: rgba(16, 185, 129, 0.11);
+  --jl-mesh-2: rgba(6, 182, 212, 0.09);
+}
+
+[data-accent='violet'] {
+  --jl-accent: #7C3AED;
+  --jl-accent-2: #C026D3;
+  --jl-accent-glow: rgba(124, 58, 237, 0.35);
+  --jl-mesh-1: rgba(139, 92, 246, 0.11);
+  --jl-mesh-2: rgba(236, 72, 153, 0.08);
+}
+
+[data-accent='amber'] {
+  --jl-accent: #D97706;
+  --jl-accent-2: #E11D48;
+  --jl-accent-glow: rgba(217, 119, 6, 0.34);
+  --jl-mesh-1: rgba(245, 158, 11, 0.1);
+  --jl-mesh-2: rgba(244, 63, 94, 0.08);
+}
+
+.app-shell-light {
+  background-color: #EBF1FA;
+  background-image:
+    radial-gradient(circle at 12% 8%, var(--jl-mesh-1), transparent 38%),
+    radial-gradient(circle at 88% 90%, var(--jl-mesh-2), transparent 42%);
+}
+
+.app-shell-dark {
+  background-color: #050914;
+  background-image:
+    radial-gradient(circle at 14% 10%, var(--jl-mesh-1), transparent 40%),
+    radial-gradient(circle at 86% 88%, var(--jl-mesh-2), transparent 42%);
+}
+
+.jl-cta-btn {
+  background: linear-gradient(135deg, var(--jl-accent) 0%, var(--jl-accent-2) 100%);
+  box-shadow: 0 4px 14px -3px var(--jl-accent-glow);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.jl-cta-btn:hover {
+  filter: brightness(1.07);
+  box-shadow: 0 6px 20px -2px var(--jl-accent-glow);
+  transform: translateY(-1px);
+}
+
+.jl-cta-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
 /* ==================== POWERFUL VISUALIZER CSS SYSTEM ==================== */
 
 @keyframes vizPulseRing {

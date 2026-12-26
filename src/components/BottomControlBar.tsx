@@ -100,10 +100,10 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
 
   return (
     <div
-      className={`border rounded-xl overflow-hidden shrink-0 ${
+      className={`border rounded-2xl overflow-hidden shrink-0 ${
         isLight
-          ? 'bg-white border-[#DCE5F5] shadow-sm'
-          : 'bg-[#0F172A] border-[#1E2B45] shadow-md'
+          ? 'bg-white border-[#B5C6E2] shadow-sm'
+          : 'bg-[#0F172A] border-[#25375C] shadow-md'
       }`}
     >
       {/* StackOverflowError Explained Banner */}
@@ -136,7 +136,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             onClick={onCompileAndRun}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl jl-cta-btn text-white font-bold text-xs cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5" />
             {mode === 'visual' ? 'Compile & Visualize' : 'Compile & Run'}

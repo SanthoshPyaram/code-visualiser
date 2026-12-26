@@ -37,124 +37,6 @@ import {
 import { RightVisualizerPanel } from './RightVisualizerPanel';
 import { BottomControlBar } from './BottomControlBar';
 
-const EXAMPLE_TEMPLATES: Array<{ id: string; label: string; code: string; stdin: string }> = [
-  {
-    id: 'linked-list',
-    label: 'Linked List Reversal',
-    stdin: '',
-    code: `public class Main {
-    static class Node {
-        int val;
-        Node next;
-        Node(int v) { val = v; }
-    }
-
-    public static void main(String[] args) {
-        Node head = new Node(10);
-        head.next = new Node(20);
-        head.next.next = new Node(30);
-        head.next.next.next = new Node(40);
-
-        Node prev = null;
-        Node curr = head;
-        while (curr != null) {
-            Node nxt = curr.next;
-            curr.next = prev;
-            prev = curr;
-            curr = nxt;
-        }
-        head = prev;
-        System.out.println("New head = " + head.val);
-    }
-}`,
-  },
-  {
-    id: 'strings',
-    label: 'Strings & StringBuilder',
-    stdin: '',
-    code: `public class Main {
-    public static void main(String[] args) {
-        String s1 = "Java";
-        String s2 = "Java";
-        String s3 = new String("Java");
-        s1 = s1 + " 21";
-
-        StringBuilder sb = new StringBuilder("Hello");
-        sb.append(" World");
-        sb.reverse();
-
-        System.out.println("s1=" + s1 + " s2==s3:" + (s2 == s3));
-        System.out.println("sb=" + sb.toString());
-    }
-}`,
-  },
-  {
-    id: 'scanner',
-    label: 'Scanner Input & Loop',
-    stdin: '5',
-    code: `import java.util.Scanner;
-
-public class Main {
-    static int solve(int n) {
-        if (n <= 1) return 1;
-        return n * solve(n - 1);
-    }
-
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
-        int n = sc.hasNextInt() ? sc.nextInt() : 4;
-        System.out.println("Result = " + solve(n));
-    }
-}`,
-  },
-  {
-    id: 'classes',
-    label: 'Classes & Inheritance',
-    stdin: '',
-    code: `class Animal {
-    String name;
-    Animal(String name) { this.name = name; }
-    String speak() { return name + " speaks"; }
-}
-
-class Dog extends Animal {
-    String breed;
-    Dog(String name, String breed) {
-        super(name);
-        this.breed = breed;
-    }
-    String speak() { return super.speak() + " -> Woof!"; }
-}
-
-public class Main {
-    public static void main(String[] args) {
-        Animal pet = new Dog("Bruno", "Beagle");
-        System.out.println(pet.speak());
-    }
-}`,
-  },
-  {
-    id: 'collections',
-    label: 'Queue, Heap & Map',
-    stdin: '',
-    code: `import java.util.*;
-
-public class Main {
-    public static void main(String[] args) {
-        PriorityQueue<Integer> minH = new PriorityQueue<>();
-        minH.offer(30); minH.offer(10); minH.offer(20);
-
-        HashMap<String, Integer> map = new HashMap<>();
-        map.put("DSA", 100);
-        map.put("Java", 95);
-
-        System.out.println("MinHeap top=" + minH.poll());
-        System.out.println("Map=" + map);
-    }
-}`,
-  },
-];
-
 interface OwnCodeCompilerPageProps {
   theme: ThemeMode;
   maxDepth: number;
@@ -237,17 +119,19 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
     [theme]
   );
 
-  const liveErrors = useMemo(() => {
-    if (astPreview.errors.length > 0) return astPreview.errors;
-    if (rightMode === 'visualizer') return visualResult?.errors ?? [];
-    return fastResult?.errors ?? [];
-  }, [astPreview.errors, rightMode, visualResult, fastResult]);
+  const activeCompileResult = rightMode === 'visualizer' ? visualResult : fastResult;
+
+  // Show errors strictly after compilation (before running), never while typing mid-edit
+  const compileErrors = useMemo(
+    () => activeCompileResult?.errors ?? [],
+    [activeCompileResult]
+  );
 
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch({ effects: setCompileErrorsEffect.of({ errors: liveErrors, theme }) });
-  }, [liveErrors, theme, ownCode]);
+    view.dispatch({ effects: setCompileErrorsEffect.of({ errors: compileErrors, theme }) });
+  }, [compileErrors, theme]);
 
   const jumpToEditorLine = (lineNum: number) => {
     const view = viewRef.current;
@@ -352,22 +236,22 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
   return (
     <div
       className={`flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-hidden ${
-        isLight ? 'bg-[#EFF4FF]' : 'bg-[#070B14]'
+        isLight ? 'app-shell-light' : 'app-shell-dark'
       }`}
     >
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
         {/* Left: Own Code Editor (stays in place!) */}
         {!isExpanded && (
           <div
-            className={`lg:col-span-5 flex flex-col h-full rounded-xl overflow-hidden border ${
+            className={`lg:col-span-5 flex flex-col h-full rounded-2xl overflow-hidden border ${
               isLight
-                ? 'bg-white border-[#DCE5F5] shadow-sm'
-                : 'bg-[#0F172A] border-[#1E2B45] shadow-md'
+                ? 'bg-white border-[#B5C6E2] shadow-sm'
+                : 'bg-[#0F172A] border-[#25375C] shadow-md'
             }`}
           >
             <div
               className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 ${
-                isLight ? 'bg-[#F7FAFF] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
+                isLight ? 'bg-[#F4F7FE] border-[#DCE5F5]' : 'bg-[#0B1120] border-[#1E2B45]'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -386,52 +270,26 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                 <span className={`text-xs font-bold tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   {fileName || 'Main.java'}
                 </span>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                    liveErrors.length === 0
-                      ? isLight
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                      : isLight
-                      ? 'bg-rose-100 text-rose-800 border-rose-300'
-                      : 'bg-rose-500/25 text-rose-200 border-rose-400/60'
-                  }`}
-                >
-                  {liveErrors.length === 0
-                    ? '✓ Ready'
-                    : `✗ ${liveErrors.length} Error${liveErrors.length > 1 ? 's' : ''}`}
-                </span>
+                {activeCompileResult && (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                      compileErrors.length === 0
+                        ? isLight
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                        : isLight
+                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                        : 'bg-rose-500/25 text-rose-200 border-rose-400/60'
+                    }`}
+                  >
+                    {compileErrors.length === 0
+                      ? '✓ Compiled'
+                      : `✗ ${compileErrors.length} Error${compileErrors.length > 1 ? 's' : ''}`}
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value=""
-                  onChange={(e) => {
-                    const tpl = EXAMPLE_TEMPLATES.find((t) => t.id === e.target.value);
-                    if (tpl) {
-                      setIsPlaying(false);
-                      onOwnCodeChange(tpl.code);
-                      onOwnStdinChange(tpl.stdin);
-                      setFastResult(null);
-                      setVisualResult(null);
-                    }
-                  }}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer focus:outline-none ${
-                    isLight
-                      ? 'bg-white border-[#DCE5F5] text-slate-700'
-                      : 'bg-[#131E36] border-[#293A5C] text-slate-200'
-                  }`}
-                >
-                  <option value="" disabled>
-                    Load Example...
-                  </option>
-                  {EXAMPLE_TEMPLATES.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.label}
-                    </option>
-                  ))}
-                </select>
-
                 <button
                   onClick={() => {
                     setIsPlaying(false);
@@ -439,7 +297,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                     setFastResult(null);
                     setVisualResult(null);
                   }}
-                  className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition ${
                     isLight
                       ? 'bg-white border-[#DCE5F5] text-rose-700 hover:bg-rose-50'
                       : 'bg-[#131E36] border-[#293A5C] text-rose-300 hover:bg-rose-950/50'
@@ -473,8 +331,8 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
               </div>
             )}
 
-            {/* Live Real-Time Compile / Runtime Diagnostics Banner */}
-            {liveErrors.length > 0 && (
+            {/* Post-Compilation Errors Banner (shown after Compile, before running) */}
+            {compileErrors.length > 0 && (
               <div
                 className={`px-3 py-2 border-b flex items-start gap-2 shrink-0 max-h-28 overflow-y-auto ${
                   isLight
@@ -484,7 +342,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
               >
                 <AlertCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? 'text-rose-600' : 'text-rose-400'}`} />
                 <div className="text-xs space-y-1 w-full">
-                  {liveErrors.map((err, i) => (
+                  {compileErrors.map((err, i) => (
                     <button
                       key={i}
                       type="button"
@@ -597,7 +455,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
               </button>
               <button
                 onClick={handleCompileAndVisualizeInPlace}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-xs cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl jl-cta-btn text-white font-bold text-xs cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 Compile &amp; Visualize
@@ -664,7 +522,7 @@ export const OwnCodeCompilerPage: React.FC<OwnCodeCompilerPageProps> = ({
                   setIsPlaying(false);
                   setCurrentStepIndex(idx);
                 }}
-                compileErrors={visualResult?.errors.length ? visualResult.errors : astPreview.errors}
+                compileErrors={visualResult?.errors ?? []}
                 theme={theme}
                 runKey={runKey}
                 isExpanded={isExpanded}

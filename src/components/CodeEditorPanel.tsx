@@ -425,7 +425,7 @@ export const CodeEditorPanel: React.FC<CodeEditorPanelProps> = ({
                 : 'bg-rose-500/25 text-rose-200 border-rose-400/60'
             }`}
           >
-            {errors.length === 0 ? '✓ Ready' : `✗ ${errors.length} Error${errors.length > 1 ? 's' : ''}`}
+            {errors.length === 0 ? '✓ Compiled' : `✗ ${errors.length} Error${errors.length > 1 ? 's' : ''}`}
           </span>
         </div>
 
